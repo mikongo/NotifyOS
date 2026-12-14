@@ -256,6 +256,7 @@ test.describe.serial("people", () => {
     await dialog(page).getByLabel("From").fill("2030-03-01");
     await dialog(page).getByLabel("To").fill("2030-03-05");
     await dialog(page).getByRole("button", { name: "Save request" }).click();
+    await expect(dialog(page)).toBeHidden();
     await page.goto("/people/leave");
     const row = page.getByTestId("leave-Wanjiku Kamau");
     await row.getByRole("button", { name: "Approve" }).click();
