@@ -155,6 +155,7 @@ A missing credential gives a clear error, and nothing is ever simulated. The adm
 - **Images:** `Dockerfile` builds `app` (the Next.js standalone server, on port 3000) and `worker`, which also runs migrations.
 - **Local:** `docker compose up --build`.
 - **AWS:** `infra/terraform` creates the network, HTTPS load balancer, two ECS services, ECR, ElastiCache Redis, Secrets Manager entries and logs. Steps are in `infra/terraform/README.md`.
+- **Vercel:** hosts the web app only, not the worker. Steps and limits are in `docs/deploy-vercel.md`.
 - **Health check:** `GET /api/v1/health` also checks the database.
 - **Scaling:** the app is stateless, and uploads and rate limits are in PostgreSQL, so more tasks can run side by side. Run one worker unless you have tested more.
 
@@ -171,7 +172,7 @@ A missing credential gives a clear error, and nothing is ever simulated. The adm
 | Gap | Effect |
 |---|---|
 | No machine-to-machine credentials | External systems cannot call the API yet |
-| Real OpenAI, Redis, Paystack and M-Pesa never called | Formats and behaviour are proven only against stand-ins, apart from the published Paystack details |
+| Real Redis, Paystack and M-Pesa never called, nor OpenAI voice and embeddings | Formats and behaviour are proven only against stand-ins, apart from the published Paystack details |
 | Docker image and Terraform not run | No Docker or Terraform on the build machine. `.github/workflows/ci.yml` builds and boots the images and validates Terraform once pushed. Terraform has never been applied |
 | No screen for editing integration credentials | They are set as environment variables or in Secrets Manager |
 | No error reporting service | Errors go to logs only |

@@ -1,4 +1,4 @@
-// A stand-in for OpenAI, Paystack and M-Pesa, used only by the Playwright tests so they run with no key and no spending. It proves our side of the
+// A stand-in for OpenAI, Paystack, M-Pesa and Vercel, used only by the Playwright tests so they run with no key and no spending. It proves our side of the
 // conversation, not OpenAI's: the real service has to be tried with a real key. The app has no knowledge of this file.
 import { createServer } from "node:http";
 
@@ -20,8 +20,14 @@ function respond(body: { input: Item[]; tools: { name: string }[] }) {
   if (task) return call("create_task", { title: task[1] });
   const invoice = text.match(/invoice organisation ([0-9a-f-]{36})/i);
   if (invoice) return call("create_draft_invoice", { organisationId: invoice[1], items: [{ description: "Agent work", quantity: "1", unitPrice: "2500.00", taxCode: "VAT16" }] });
+  if (/why did the build fail/i.test(text)) return call("deployment_build_log", { deploymentId: "dpl_stubfailed" });
+  if (/redeploy the failed build/i.test(text)) return call("redeploy", { deploymentId: "dpl_stubfailed", reason: "The package registry timed out" });
   return say(`Stub reply to: ${text}`);
 }
+
+const deployment = { uid: "dpl_stubfailed", name: "notifyos", projectId: "prj_stub", url: "stub.vercel.app", state: "ERROR", target: "production", created: Date.now(),
+  meta: { githubCommitRef: "main", githubCommitSha: "abcdef1234567", githubCommitMessage: "Stub commit" } };
+let redeploys = 0;
 
 const paystack = new Map<string, { amount: number; currency: string }>();
 
@@ -44,6 +50,10 @@ createServer((req, res) => {
     if (req.url?.startsWith("/mpesa/oauth/")) return json({ access_token: "stub-token" });
     if (req.url === "/mpesa/mpesa/stkpush/v1/processrequest") return json({ ResponseCode: "0", CheckoutRequestID: `ws_CO_${crypto.randomUUID()}` });
     if (req.url === "/mpesa/mpesa/stkpushquery/v1/query") return json({ ResultCode: "0", ResultDesc: "Paid" });
+    if (req.url === "/vercel/redeploys") return json({ count: redeploys });
+    if (req.url?.startsWith("/vercel/v13/deployments/dpl_stubfailed")) return json(deployment);
+    if (req.url?.startsWith("/vercel/v3/deployments/dpl_stubfailed/events")) return json([{ type: "stderr", created: 1, payload: { text: "npm ERR! network timeout, key sk-proj-abcdefghijklmnopqrstuvwx" } }]);
+    if (req.method === "POST" && req.url?.startsWith("/vercel/v13/deployments")) { redeploys += 1; return json({ ...deployment, uid: "dpl_stubnew", state: "QUEUED" }); }
     if (req.url === "/v1/responses") return json(respond(JSON.parse(Buffer.concat(chunks).toString())));
     if (req.url === "/v1/audio/transcriptions") return json({ text: "Please create a task called Voice task" });
     if (req.url === "/v1/audio/speech") { res.writeHead(200, { "Content-Type": "audio/mpeg" }); return res.end(Buffer.alloc(64)); }

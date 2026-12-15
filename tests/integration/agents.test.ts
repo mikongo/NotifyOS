@@ -361,7 +361,7 @@ describe("registry and history", () => {
     expect(await prisma.auditLog.count({ where: { action: "agent.update", actorId: admin.id } })).toBe(1);
     expect((await listAgents(prisma, clerk)).every((agent) => agent.instructions === null)).toBe(true);
     expect((await listAgents(prisma, admin)).every((agent) => agent.instructions !== null)).toBe(true);
-    expect((await listAgents(prisma, admin)).length).toBe(9);
+    expect((await listAgents(prisma, admin)).length).toBe(10);
   });
 
   it("keeps edited agents when reference data is seeded again", async () => {
@@ -370,4 +370,11 @@ describe("registry and history", () => {
     await seedAgents(prisma);
     expect(await prisma.agent.findUniqueOrThrow({ where: { key: "crm" } })).toMatchObject({ instructions: "Edited", enabled: false });
   });
+});
+
+it("lets the finance agent look up tax codes, and tells every agent the date", async () => {
+  const { client, requests } = scripted(call("list_tax_rates", {}), say("ok"));
+  await runAgent(prisma, clerk, { agentKey: "finance", message: "Which VAT code?" }, client);
+  expect(JSON.stringify(lastToolOutput(requests[1]))).toContain("VAT16");
+  expect(requests[0].instructions).toMatch(/Today is \w+day \d{4}-\d{2}-\d{2} in Nairobi/);
 });

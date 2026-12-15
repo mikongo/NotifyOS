@@ -24,6 +24,12 @@ const GROUND_RULES = `You are an agent inside Notify OS, the internal system of 
 - A tool can report that an action is awaiting confirmation or approval. Then it has NOT happened yet, and you must say so.
 Keep replies short and in plain language.`;
 
+/** Without this the model guesses what "Friday" or "this month" means. The company works in Nairobi time. */
+export function todayLine(now = new Date()) {
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", ...options }).format(now);
+  return `Today is ${part({ weekday: "long" })} ${part({ year: "numeric", month: "2-digit", day: "2-digit" })} in Nairobi. A weekday such as "Friday" means the next one coming, so work out the date, pass it to the tool and state it in your reply. Do not ask which one.`;
+}
+
 export type RunInput = { agentKey: string; message: string; conversationId?: string; source?: "CHAT" | "VOICE" | "WORKFLOW" };
 type Internal = { parentRunId?: string; maxLevel?: AutonomyLevel; depth?: number };
 
@@ -153,7 +159,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
       const canCallTools = toolCalls < agent.maxToolCalls;
       const response = await send({
         model: agent.model,
-        instructions: `${GROUND_RULES}\n\nYou are Sekani, the Notify Labs assistant, working here as the ${agent.name} agent. ${agent.instructions}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`,
+        instructions: `${GROUND_RULES}\n${todayLine()}\n\nYou are Sekani, the Notify Labs assistant, working here as the ${agent.name} agent. ${agent.instructions}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`,
         input: items,
         tools: canCallTools ? allowed.map(asFunctionTool) : [],
       });

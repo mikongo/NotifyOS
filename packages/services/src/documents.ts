@@ -260,13 +260,19 @@ export async function searchDocuments(db: PrismaClient, user: AuthUser, input: {
   if (versionIds.length === 0) return { mode: "keyword" as const, results: [] as Citation[], notice: null as string | null };
   const documentOf = new Map(allowed.map((document) => [document.currentVersionId!, document]));
 
-  const keyword = await db.$queryRaw<{ id: string; versionId: string; ordinal: number; page: number | null; snippet: string; rank: number }[]>`
+  const keywordSearch = (query: string) => db.$queryRaw<{ id: string; versionId: string; ordinal: number; page: number | null; snippet: string; rank: number }[]>`
     SELECT "id", "versionId", "ordinal", "page",
-      ts_headline('english', "text", websearch_to_tsquery('english', ${input.query}), 'MaxWords=40, MinWords=15, StartSel=<<, StopSel=>>') AS snippet,
-      ts_rank(to_tsvector('english', "text"), websearch_to_tsquery('english', ${input.query}))::float AS rank
+      ts_headline('english', "text", websearch_to_tsquery('english', ${query}), 'MaxWords=40, MinWords=15, StartSel=<<, StopSel=>>') AS snippet,
+      ts_rank(to_tsvector('english', "text"), websearch_to_tsquery('english', ${query}))::float AS rank
     FROM "DocumentChunk"
-    WHERE "versionId" = ANY(${versionIds}::uuid[]) AND to_tsvector('english', "text") @@ websearch_to_tsquery('english', ${input.query})
+    WHERE "versionId" = ANY(${versionIds}::uuid[]) AND to_tsvector('english', "text") @@ websearch_to_tsquery('english', ${query})
     ORDER BY rank DESC LIMIT 50`;
+  let keyword = await keywordSearch(input.query);
+  // Agents search with whole phrases, and one word the document lacks would hide it. If nothing has every word, take the best matches for any of them.
+  if (keyword.length === 0 && input.forAgent) {
+    const words = input.query.match(/[\p{L}\p{N}]+/gu) ?? [];
+    if (words.length > 1) keyword = await keywordSearch(words.filter((word) => word.toLowerCase() !== "or").join(" or "));
+  }
 
   const useVectors = !!embedder || embeddingsConfigured();
   let vectorRanked: { id: string; versionId: string; ordinal: number; page: number | null; text: string }[] = [];

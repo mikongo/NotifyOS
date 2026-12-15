@@ -83,6 +83,10 @@ async function main() {
     STORAGE_BUCKET: "",
     STORAGE_ACCESS_KEY_ID: "",
     STORAGE_SECRET_ACCESS_KEY: "",
+    // Tests must never touch a real Vercel project.
+    VERCEL_TOKEN: "",
+    VERCEL_PROJECT_ID: "",
+    VERCEL_TEAM_ID: "",
     NOTIFY_TEST_DB: "1",
   };
 
