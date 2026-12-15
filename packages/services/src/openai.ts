@@ -46,11 +46,17 @@ export type ResponsesClient = (request: ModelRequest) => Promise<ModelResponse>;
 /** store: false keeps conversations off OpenAI's side, so the encrypted reasoning has to be passed back on each turn. */
 export function openAiResponses(fetcher: typeof fetch = fetch): ResponsesClient {
   return async (request) => {
-    const response = await send("/responses", "responses", {
+    const ask = () => send("/responses", "responses", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey()}` },
       body: JSON.stringify({ ...request, store: false, include: ["reasoning.encrypted_content"] }),
     }, 90000, fetcher);
+    // One more try when OpenAI itself stumbles. Safe, because a reply changes nothing here: tools run only after it arrives.
+    const response = await ask().catch(async (error) => {
+      if (!(error instanceof AppError) || error.code !== "openai_failed" || !/status 5\d\d$/.test(error.message)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      return ask();
+    });
     return await response.json() as ModelResponse;
   };
 }

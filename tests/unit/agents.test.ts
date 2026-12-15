@@ -1,3 +1,4 @@
+import { todayLine } from "../../packages/services/src/agent-runner";
 import { afterEach, describe, expect, it } from "vitest";
 import { AGENT_DEFINITIONS } from "../../packages/services/src/agent-registry";
 import { toolsFor } from "../../packages/services/src/agent-runner";
@@ -10,8 +11,8 @@ import { redisConnection } from "../../packages/services/src/workflow-worker";
 const userWith = (role: keyof typeof ROLE_PERMISSIONS) => ({ id: "1", roles: [{ name: role, permissions: [...ROLE_PERMISSIONS[role]] }] });
 
 describe("agent registry", () => {
-  it("has the nine agents the brief lists", () => {
-    expect(AGENT_DEFINITIONS.map((agent) => agent.key).sort()).toEqual(["crm", "executive", "finance", "hr", "marketing", "operations", "partnerships", "project", "sales"]);
+  it("has the nine agents the brief lists, plus Deployments", () => {
+    expect(AGENT_DEFINITIONS.map((agent) => agent.key).sort()).toEqual(["crm", "deployments", "executive", "finance", "hr", "marketing", "operations", "partnerships", "project", "sales"]);
   });
 
   it("names only tools that exist, and no agent holds a tool above its own level", () => {
@@ -39,7 +40,7 @@ describe("agent registry", () => {
   });
 
   it("marks every financial tool level 3, and explains every change to the person approving it", () => {
-    for (const name of ["create_draft_invoice", "record_payment", "mark_opportunity_won"]) expect(findTool(name)!.level, name).toBe(3);
+    for (const name of ["create_draft_invoice", "record_payment", "mark_opportunity_won", "redeploy", "rollback_production"]) expect(findTool(name)!.level, name).toBe(3);
     for (const tool of AGENT_TOOLS.filter((item) => item.level >= 2)) expect(tool.summarise, tool.name).toBeDefined();
     for (const tool of AGENT_TOOLS.filter((item) => item.permission.startsWith("finance.") && item.permission !== "finance.read")) expect(tool.level, tool.name).toBe(3);
   });
@@ -138,4 +139,31 @@ describe("redis connection", () => {
     expect(redisConnection("rediss://user:p%40ss@cache.example:6380/2")).toMatchObject({ host: "cache.example", port: 6380, username: "user", password: "p@ss", db: 2, tls: {}, maxRetriesPerRequest: null });
     expect(redisConnection("redis://localhost")).toMatchObject({ host: "localhost", port: 6379, tls: undefined });
   });
+});
+
+it("tells agents the date in Nairobi, not UTC", () => {
+  expect(todayLine(new Date("2026-12-15T22:30:00Z"))).toContain("Wednesday 2026-12-16");
+});
+
+it("tries OpenAI once more after a server error, but not after a refused key or a rate limit", async () => {
+  const request = { model: "m", instructions: "", input: [], tools: [] };
+  const replies = (...statuses: number[]) => {
+    let calls = 0;
+    const fetcher = (async () => new Response(JSON.stringify({ output: [] }), { status: statuses[calls++] })) as unknown as typeof fetch;
+    return { fetcher, count: () => calls };
+  };
+  const before = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "test-key";
+  try {
+    const recovers = replies(503, 200);
+    await expect(openAiResponses(recovers.fetcher)(request)).resolves.toEqual({ output: [] });
+    const down = replies(503, 503, 200);
+    await expect(openAiResponses(down.fetcher)(request)).rejects.toThrow("503");
+    expect(down.count()).toBe(2);
+    for (const status of [401, 429, 400]) {
+      const refused = replies(status, 200);
+      await expect(openAiResponses(refused.fetcher)(request)).rejects.toThrow();
+      expect(refused.count(), String(status)).toBe(1);
+    }
+  } finally { process.env.OPENAI_API_KEY = before; }
 });

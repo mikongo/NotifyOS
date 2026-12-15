@@ -1,6 +1,6 @@
 # Notify OS (0.9.0) — Notify Labs Limited
 
-**Status: all eight phases are built. It has not yet been deployed or run against real OpenAI, Redis, Paystack or M-Pesa accounts.** The backend guide for engineers is `docs/architecture/backend.md`, which lists every endpoint and known gap.
+**Status: all eight phases are built. It has not yet been deployed or run against real Redis, Paystack or M-Pesa accounts. The agents have been tried on the real OpenAI API with sample data, but not voice or vector search.** The backend guide for engineers is `docs/architecture/backend.md`, which lists every endpoint and known gap.
 
 ## What works
 - Next.js 16 app with invitation-only sign-in: email and password (Argon2id), optional authenticator MFA, Google OAuth.

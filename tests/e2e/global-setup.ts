@@ -14,6 +14,7 @@ export default async function globalSetup() {
     process.env.E2E_BOOTSTRAP_TOKEN = token;
     const passwordHash = await hashPassword(E2E_PASSWORD);
     await makeUser(prisma, "shell-admin@notify.test", ["SUPER_ADMIN"], { passwordHash });
+    await makeUser(prisma, "shell-founder@notify.test", ["FOUNDER_DIRECTOR"], { passwordHash });
     await makeUser(prisma, "shell-hr@notify.test", ["HR"], { passwordHash });
     await makeUser(prisma, "shell-member@notify.test", ["TEAM_MEMBER"], { passwordHash });
     await makeUser(prisma, "shell-sales@notify.test", ["BUSINESS_DEVELOPMENT"], { passwordHash });

@@ -243,3 +243,34 @@ test.describe("workflows screen", () => {
     expect((await page.request.post(`/api/v1/workflows/runs/${crypto.randomUUID()}/retry`, { headers: ORIGIN })).status()).toBe(403);
   });
 });
+
+test("the Deployments agent reads a failed build, and a redeploy waits for someone else", async ({ page, browser }) => {
+  const redeploys = async () => (await (await fetch("http://localhost:3199/vercel/redeploys")).json()).count as number;
+  const before = await redeploys();
+  await login(page, ADMIN);
+  await page.goto("/ai");
+  const chat = await ask(page, "deployments", "Why did the build fail?");
+  await expect(chat.getByTestId("turn-agent")).toContainText("network timeout");
+  await expect(chat.getByTestId("turn-agent")).not.toContainText("sk-proj-");
+
+  await ask(page, "deployments", "Redeploy the failed build");
+  await expect(chat.getByTestId("tool-call").filter({ hasText: "redeploy" })).toHaveAttribute("data-status", "AWAITING_APPROVAL");
+  expect(await redeploys()).toBe(before);
+  const approval = await prisma.approvalRequest.findFirstOrThrow({ where: { action: "agent.action", summary: { contains: "Redeploy production from main@abcdef1" } } });
+  expect((await page.request.post(`/api/v1/approvals/${approval.id}/decide`, { headers: ORIGIN, data: { approved: true } })).status()).toBe(403);
+
+  const member = await asUser(browser, SALES);
+  await member.page.goto("/ai");
+  const refused = await ask(member.page, "deployments", "Why did the build fail?");
+  await expect(refused.getByTestId("turn-agent")).toContainText("I have no deployment_build_log tool for you");
+  await member.close();
+  expect(await redeploys()).toBe(before);
+
+  const founder = await asUser(browser, "shell-founder@notify.test");
+  await founder.page.goto("/approvals");
+  const row = founder.page.getByTestId("approval-pending").filter({ hasText: "Redeploy production" });
+  await row.getByRole("button", { name: "Approve" }).click();
+  await expect(row).toHaveCount(0);
+  await founder.close();
+  await expect.poll(redeploys).toBe(before + 1);
+});

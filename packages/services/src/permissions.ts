@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   "approvals.decide",
   "users.manage",
   "integrations.manage",
+  "deployments.read", "deployments.manage",
   "audit.read",
   "settings.manage",
 ] as const;

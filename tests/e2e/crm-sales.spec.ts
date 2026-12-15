@@ -148,10 +148,9 @@ test.describe.serial("CRM to invoice", () => {
     const finance = await session(browser, FINANCE);
     await expect(finance.page.getByRole("button", { name: /Notifications, \d+ unread/ })).toBeVisible();
     await finance.page.goto("/approvals");
-    const pending = finance.page.getByTestId("approval-pending");
-    await expect(pending).toContainText("KES 1,160.58");
+    const pending = finance.page.getByTestId("approval-pending").filter({ hasText: "KES 1,160.58" });
     await pending.getByRole("button", { name: "Approve" }).click();
-    await expect(finance.page.getByTestId("approval-decided")).toContainText("Approved");
+    await expect(finance.page.getByTestId("approval-decided").filter({ hasText: "KES 1,160.58" })).toContainText("Approved");
 
     await seller.page.goto("/sales");
     await seller.page.getByRole("link", { name: "Warehouse system" }).click();

@@ -1,7 +1,7 @@
 # Agents, workflows and voice
 
 ## Agents
-`agent-registry.ts` defines the nine agents. Instructions, model, level, tool limit, budget and on/off are editable by `agents.manage` and audited. Tool lists are code, so nobody can widen them from a screen.
+`agent-registry.ts` defines the ten agents. Instructions, model, level, tool limit, budget and on/off are editable by `agents.manage` and audited. Tool lists are code, so nobody can widen them from a screen.
 
 | Level | Meaning | How it runs |
 |---|---|---|
@@ -20,6 +20,14 @@ Text in records and documents can try to instruct a model. The rules above hold 
 
 ### HR
 Agents hold no `hr.*` permission, and no tool touches `people.ts`. The **HR agent therefore answers only from approved policy documents**, and cannot see employees, pay or leave, even for a Super Admin. HR documents can never be approved for AI.
+
+### Deployments
+The Deployments agent reads this app's own Vercel project: recent deployments, failure details and build logs. It explains what broke. `redeploy` and `rollback_production` are level 3 with `deployments.manage`, so someone else must approve them.
+
+- The Vercel token, project and team are set in Admin → Integrations. `vercel.ts` refuses any deployment from another project.
+- Build logs are written by the code being built. They are treated as data, and anything that looks like a key or password is masked before the model or a person sees it. Masking works on known patterns, so it can miss an unusual secret.
+- It answers when asked. It does not watch in the background or alert anyone by itself.
+- Run `npm run db:seed` once after upgrading: it adds the agent and the `deployments.*` permissions.
 
 ### Coordination
 The Executive agent's `ask_agent` tool runs a specialist as a child run: level 1 only, the same person's permissions, and it cannot ask further agents.
@@ -70,7 +78,7 @@ A floating microphone on every page, for anyone with `agents.use`.
 
 ## Known limits
 - **The OpenAI Realtime API is not used.** Voice is speech-to-text, then the agent, then text-to-speech. Realtime would let the browser talk to the model directly, and every action here has to pass through server-side tools and approval. It costs some speed: expect a few seconds per reply.
-- **No real OpenAI call has been made yet.** Tests use a stand-in for the API. The request shape was written from knowledge of the Responses API because its reference page could not be fetched, so check it with a real key first.
+- **Real OpenAI calls were checked by hand on 2026-12-15**, with sample data: every agent answered and used its tools. Voice and vector search were not part of that. The automated tests still use a stand-in, so they cannot notice a change on OpenAI's side.
 - **BullMQ has not run against a real Redis here**, because none is installed. The test exists and runs when `TEST_REDIS_URL` is set.
 - Workflows notify people inside the app. Nothing sends email or messages to clients, because no email provider is integrated.
 - The voice-activity threshold has only run with a browser's fake microphone, so it may need tuning on real ones.

@@ -222,6 +222,15 @@ describe("search with citations", () => {
     expect(results[0]).toMatchObject({ title: "Guide", page: null, chunk: 1 });
   });
 
+  it("gives an agent the best match when no document has every word, without widening what it may see", async () => {
+    const policy = await upload(marketer, "Leave", "Every employee gets 21 working days of annual leave per year");
+    await upload(marketer, "Not approved", "annual leave notes");
+    await setApprovedForAi(prisma, root, policy.id, true);
+    expect(await hits(marketer, "annual leave entitlement policy")).toEqual([]);
+    expect(await hits(marketer, "annual leave entitlement policy", { forAgent: true })).toEqual(["Leave"]);
+    expect(await hits(marketer, "unrelated words", { forAgent: true })).toEqual([]);
+  });
+
   it("copes with awkward queries", async () => {
     await upload(marketer, "Doc", "ordinary text");
     for (const query of ["' OR 1=1 --", "%", "\"unclosed", "a & b | !c", "()", "-"]) {
