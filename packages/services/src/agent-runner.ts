@@ -1,10 +1,13 @@
 import Decimal from "decimal.js";
 import { Prisma, type AgentRun, type AgentToolCallStatus, type PrismaClient } from "@prisma/client";
+import { memoryContext, memoryEmbedder, recallMemories, rememberRun, type Memory } from "./agent-memory";
 import { agentDefinition } from "./agent-registry";
 import { AGENT_TOOLS, findTool, toolJsonSchema, type AgentTool, type ToolContext } from "./agent-tools";
 import { requestApproval } from "./approvals";
 import { audit } from "./audit";
+import type { Embedder } from "./embeddings";
 import { AppError, conflict, forbidden, notConfigured, notFound } from "./errors";
+import { pageContextLine } from "./feature-guide";
 import { loadSessionUser } from "./identity";
 import { notify } from "./notifications";
 import { costOf, functionCalls, OPENAI_MISSING, openAiConfigured, openAiResponses, outputText, type FunctionTool, type ResponseItem, type ResponsesClient } from "./openai";
@@ -30,7 +33,9 @@ export function todayLine(now = new Date()) {
   return `Today is ${part({ weekday: "long" })} ${part({ year: "numeric", month: "2-digit", day: "2-digit" })} in Nairobi. A weekday such as "Friday" means the next one coming, so work out the date, pass it to the tool and state it in your reply. Do not ask which one.`;
 }
 
-export type RunInput = { agentKey: string; message: string; conversationId?: string; source?: "CHAT" | "VOICE" | "WORKFLOW" };
+export type RunInput = { agentKey: string; message: string; conversationId?: string; source?: "CHAT" | "VOICE" | "WORKFLOW"; /** The page the person is on, such as /finance/invoices. */ page?: string };
+/** Swappable for tests. Undefined uses OpenAI when embeddings are set up; null turns memory off. */
+export type RunDeps = { embedder?: Embedder | null };
 type Internal = { parentRunId?: string; maxLevel?: AutonomyLevel; depth?: number };
 
 /** The tools this agent may offer this person. The model is never told about the rest. */
@@ -111,7 +116,7 @@ async function requestCallApproval(db: PrismaClient, user: AuthUser, run: { id: 
   }));
 }
 
-export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput & Internal, client?: ResponsesClient) {
+export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput & Internal, client?: ResponsesClient, deps: RunDeps = {}) {
   if (!hasPermission(user, "agents.use")) throw forbidden();
   const agent = await db.agent.findUnique({ where: { key: input.agentKey } });
   if (!agent) throw notFound("That agent does not exist");
@@ -134,6 +139,17 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
     { role: "user", content: message },
   ];
 
+  // Memory and page context belong to a person's own conversation, not to work done for another agent.
+  const topLevel = !input.parentRunId;
+  const embedder = deps.embedder === undefined ? (topLevel ? memoryEmbedder() : null) : deps.embedder;
+  let remembered: Memory[] = [];
+  if (topLevel && embedder) {
+    // Memory helps but is never essential, so a failure here only means answering without it.
+    remembered = await recallMemories(db, user.id, message, { embedder, excludeConversationId: input.conversationId, limit: 3 })
+      .catch((error) => { console.error("Could not recall Sekani memory:", error instanceof Error ? error.name : "unknown"); return []; });
+  }
+  const pageLine = topLevel ? pageContextLine(input.page) : "";
+
   const maxLevel = Math.min(agent.maxLevel, input.maxLevel ?? 3) as AutonomyLevel;
   const allowed = toolsFor(agent.key, maxLevel, user);
   const run = await db.agentRun.create({
@@ -144,9 +160,9 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   let outputTokens = 0;
   const totals = () => ({ inputTokens, outputTokens, costUsd: costOf(agent.model, inputTokens, outputTokens), finishedAt: new Date() });
   const context: ToolContext = {
-    db, user,
+    db, user, embedder, conversationId: run.conversationId,
     askAgent: (input.depth ?? 0) === 0 ? async (key, question) => {
-      const child = await runAgent(db, user, { agentKey: key, message: question, parentRunId: run.id, conversationId: run.conversationId, maxLevel: 1, depth: 1 }, client);
+      const child = await runAgent(db, user, { agentKey: key, message: question, parentRunId: run.id, conversationId: run.conversationId, maxLevel: 1, depth: 1 }, client, { embedder: null });
       return child.output ?? "";
     } : undefined,
   };
@@ -159,7 +175,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
       const canCallTools = toolCalls < agent.maxToolCalls;
       const response = await send({
         model: agent.model,
-        instructions: `${GROUND_RULES}\n${todayLine()}\n\nYou are Sekani, the Notify Labs assistant, working here as the ${agent.name} agent. ${agent.instructions}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`,
+        instructions: `${GROUND_RULES}\n${todayLine()}\n\nYou are Sekani, the Notify Labs assistant, working here as the ${agent.name} agent. ${agent.instructions}${pageLine ? `\n${pageLine}` : ""}${memoryContext(remembered)}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`,
         input: items,
         tools: canCallTools ? allowed.map(asFunctionTool) : [],
       });
@@ -167,7 +183,9 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
       outputTokens += response.usage?.output_tokens ?? 0;
       const calls = functionCalls(response);
       if (calls.length === 0) {
-        await db.agentRun.update({ where: { id: run.id }, data: { ...totals(), status: "COMPLETED", output: outputText(response) } });
+        const output = outputText(response);
+        await db.agentRun.update({ where: { id: run.id }, data: { ...totals(), status: "COMPLETED", output } });
+        if (topLevel && run.source !== "WORKFLOW") await rememberRun(db, { ...run, output }, agent, embedder);
         break;
       }
       items.push(...response.output);

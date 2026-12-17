@@ -118,7 +118,8 @@ test("the AI panel talks to the agents, and is hidden from roles without them", 
     await page.getByRole("button", { name: "Ask Sekani" }).click();
     await expect(panel).toBeVisible({ timeout: 3000 });
   }).toPass();
-  await expect(panel.getByLabel("Agent", { exact: true })).toHaveValue("executive");
+  await expect(panel.getByLabel("Agent", { exact: true })).toHaveValue("guide");
+  await expect(panel.getByTestId("sekani-check-in")).toContainText("I'm Sekani");
   await panel.getByLabel("Message to Sekani").fill("Hello from the panel");
   await panel.getByRole("button", { name: "Send" }).click();
   await expect(panel.getByTestId("turn-agent")).toContainText("Stub reply to: Hello from the panel");
@@ -193,4 +194,27 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
+});
+
+test("after signing in, the welcome intro plays once and opens Sekani", async ({ page }) => {
+  // Test browsers skip the intro so it cannot get in the way of other tests; this one asks for it.
+  await page.addInitScript(() => { (window as unknown as { __SEKANI_WELCOME_FORCE: boolean }).__SEKANI_WELCOME_FORCE = true; });
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("shell-admin@notify.test");
+  await page.getByLabel("Password").fill(E2E_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+
+  const intro = page.getByTestId("sekani-welcome");
+  await expect(intro).toBeVisible();
+  await expect(intro.getByAltText("Notify Labs").first()).toBeVisible();
+  await intro.getByRole("button", { name: "Talk to Sekani" }).click();
+  await expect(intro).toHaveCount(0);
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByTestId("sekani-check-in")).toContainText("I'm Sekani");
+  await expect(panel.getByLabel("Agent", { exact: true })).toHaveValue("guide");
+
+  // Once per sign-in, not on every page.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await expect(intro).toHaveCount(0);
 });

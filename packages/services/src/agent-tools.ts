@@ -1,9 +1,11 @@
 import type { PrismaClient } from "@prisma/client";
 import { z, type ZodType } from "zod";
+import { recallMemories } from "./agent-memory";
 import { listActivities, createActivity, createLead, listContacts, listLeads, listOrganisations } from "./crm";
 import { executiveDashboard } from "./dashboard";
 import { searchDocuments } from "./documents";
-import { embeddingsConfigured, openAiEmbedder } from "./embeddings";
+import { embeddingsConfigured, openAiEmbedder, type Embedder } from "./embeddings";
+import { explainFeatures } from "./feature-guide";
 import { badRequest } from "./errors";
 import { listTaxRates, createInvoice, listAccounts, listInvoices, recordPayment } from "./finance";
 import { listCampaigns, createContent } from "./marketing";
@@ -15,6 +17,7 @@ import type { AuthUser, AutonomyLevel } from "./rbac";
 import { balanceSheet, endOfDay, profitAndLoss } from "./reports";
 import { listBoard, moveOpportunity, salesForecast } from "./sales";
 import * as S from "./schemas";
+import { sekaniCheckIn } from "./sekani";
 import { buildLog, getDeployment, listDeployments, promoteDeployment, redeploy } from "./vercel";
 
 export type ToolContext = {
@@ -22,6 +25,10 @@ export type ToolContext = {
   user: AuthUser;
   /** Asks another agent. Only the coordinating agent's run can use it, so agents cannot call each other in circles. */
   askAgent?: (key: string, question: string) => Promise<string>;
+  /** For recalling the person's own past conversations. Null when embeddings are off. */
+  embedder?: Embedder | null;
+  /** The conversation this run belongs to, which recall leaves out because it is already in the history. */
+  conversationId?: string;
 };
 
 export type AgentTool = {
@@ -106,6 +113,19 @@ export const AGENT_TOOLS: AgentTool[] = [
       if (!askAgent) throw badRequest("Specialist agents cannot ask other agents");
       return { answer: await askAgent(args.agent, args.question) };
     } }),
+
+  tool({ name: "explain_feature", description: "What a part of Notify OS is for and how to use it, from the official guide. Pass a module or page name (\"invoices\", \"approvals\") or a path such as /finance/bank. With no query, lists everything this person can open. Says whether they can open each.", level: 1, permission: "agents.use",
+    schema: z.object({ query: z.string().trim().max(120).optional() }).strict(),
+    run: async ({ user }, args) => explainFeatures(user, args.query) }),
+  tool({ name: "recall_conversations", description: "Search this person's own earlier conversations with Sekani, best match first. Use it to follow up or when they refer to something said before. Never returns anyone else's conversations.", level: 1, permission: "agents.use",
+    schema: z.object({ query: text(300) }).strict(),
+    run: async ({ db, user, embedder, conversationId }, args) => {
+      if (!embedder) return { available: false, note: "Memory is off because embeddings are not set up." };
+      const memories = await recallMemories(db, user.id, args.query, { embedder, excludeConversationId: conversationId, limit: 5 });
+      return { available: true, memories: memories.map(({ text, agentKey, createdAt }) => ({ text, agentKey, createdAt })) };
+    } }),
+  tool({ name: "my_check_in", description: "The person's check-in: overdue tasks, tasks due today or tomorrow, approvals waiting for them, unread notifications and their last conversation.", level: 1, permission: "agents.use",
+    schema: none, run: ({ db, user }) => sekaniCheckIn(db, user) }),
 
   // ---- Level 2: internal changes -------------------------------------------------------------------------------
   tool({ name: "create_task", description: "Create a task, optionally on a project. It goes to the person asking unless you name someone else.", level: 2, permission: "tasks.write",

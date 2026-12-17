@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 @import "./theme.css";
 @import "./chart-theme.css";
+@import "./sekani-welcome.css";
 
 @theme inline {
   --font-heading: var(--font-sans);

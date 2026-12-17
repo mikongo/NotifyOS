@@ -32,6 +32,8 @@ export function LoginForm({ googleEnabled, initialError, justSetUp }: { googleEn
       email: form.get("email"), password: form.get("password"), totp: form.get("totp") ?? "", redirect: false,
     });
     if (result?.ok && !result.error) {
+      // Plays the welcome intro once, on the first page after signing in.
+      sessionStorage.setItem("sekani-welcome", "pending");
       window.location.assign("/");
       return;
     }
@@ -51,7 +53,7 @@ export function LoginForm({ googleEnabled, initialError, justSetUp }: { googleEn
         {needsCode && <Field label="Authenticator code" name="totp" inputMode="numeric" autoComplete="one-time-code" autoFocus required />}
         <Button type="submit" disabled={busy || !ready} className="w-full">{busy ? "Signing in..." : "Sign in"}</Button>
       </form>
-      <Button variant="outline" className="w-full" disabled={!googleEnabled} onClick={() => signIn("google", { redirectTo: "/" })}>
+      <Button variant="outline" className="w-full" disabled={!googleEnabled} onClick={() => { sessionStorage.setItem("sekani-welcome", "pending"); void signIn("google", { redirectTo: "/" }); }}>
         Continue with Google
       </Button>
       {!googleEnabled && <p className="text-xs text-muted-foreground">Google sign-in is off because GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set.</p>}

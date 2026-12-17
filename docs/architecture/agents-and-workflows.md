@@ -1,7 +1,7 @@
 # Agents, workflows and voice
 
 ## Agents
-`agent-registry.ts` defines the ten agents. Instructions, model, level, tool limit, budget and on/off are editable by `agents.manage` and audited. Tool lists are code, so nobody can widen them from a screen.
+`agent-registry.ts` defines the eleven agents. Whichever one answers, it speaks as Sekani. Instructions, model, level, tool limit, budget and on/off are editable by `agents.manage` and audited. Tool lists are code, so nobody can widen them from a screen.
 
 | Level | Meaning | How it runs |
 |---|---|---|
@@ -29,8 +29,21 @@ The Deployments agent reads this app's own Vercel project: recent deployments, f
 - It answers when asked. It does not watch in the background or alert anyone by itself.
 - Run `npm run db:seed` once after upgrading: it adds the agent and the `deployments.*` permissions.
 
+### Guide, memory and check-ins
+The **Guide** is the agent Sekani opens on. It explains any part of Notify OS from `feature-guide.ts`, which lists every module and page in plain words; a unit test fails if a sidebar module has no entry. It also checks in, recalls past conversations, asks specialists, and offers to create a follow-up task (level 2, only when the person agrees).
+
+- **Page awareness.** The chat sends the page path (never a full URL), and the model is told which feature and sub-page that is, so "what does this page do?" works.
+- **Check-in.** `GET /api/v1/sekani/check-in` builds the opening message from the database, with no model call: overdue and due-soon tasks, approvals waiting for the person (never their own), unread notifications and the last conversation.
+- **Memory.** After each finished top-level chat or voice turn, `agent-memory.ts` stores a short "asked / answered" note with an embedding in `AgentMemory`. Before a turn, up to three related notes from the person's *other* conversations are added to the instructions, marked as notes and not instructions. The `recall_conversations` tool searches on request. Every read and write is scoped to the person: nobody, Super Admins included, can recall someone else's conversations. Work done for another agent (`ask_agent`) and workflow runs are not remembered.
+- **pgvector.** The embedding is a `Float[]` so any Postgres works. Where pgvector can be installed (Supabase can), the migration adds a generated `embeddingVector vector(1536)` column with an HNSW index, and recall is an index search; elsewhere, such as the test database, the app compares the person's latest 500 notes itself. Prisma cannot describe that column, so delete any `DROP` of it from future generated migrations.
+- **Off switch and clearing.** Memory needs OpenAI embeddings: with no key or `OPENAI_EMBEDDINGS=off`, Sekani works without it. A person can clear their own memory from the Sekani page (`DELETE /api/v1/sekani/memory`, audited). The retention setting for Sekani conversation text clears memory of the same age.
+- Run `npx prisma migrate deploy` and `npm run db:seed` once after upgrading: the first creates the table (and turns pgvector on), the second adds the Guide.
+
+### Welcome intro
+After a successful sign-in, the login form sets a one-time `sessionStorage` flag and `sekani-welcome.tsx` plays the Notify Labs intro, then offers "Talk to Sekani", which opens the panel. It plays once per sign-in, respects reduced motion, and is skipped in automated browsers unless a test sets `window.__SEKANI_WELCOME_FORCE`.
+
 ### Coordination
-The Executive agent's `ask_agent` tool runs a specialist as a child run: level 1 only, the same person's permissions, and it cannot ask further agents.
+The Executive and Guide agents' `ask_agent` tool runs a specialist as a child run: level 1 only, the same person's permissions, and it cannot ask further agents.
 
 ### Run history and cost
 Each run records its words, tool calls, tokens and cost. Results of reads are not stored again. People see their own runs in full. `agents.manage` sees who ran what and the cost, but not other people's words, because those could hold data outside that role. Prices in `openai.ts` come from OpenAI's pricing page on 2026-11-03. A model not listed records an unknown cost rather than a guess, and cached input is not discounted, so a figure can be slightly high.

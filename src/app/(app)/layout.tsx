@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { AppSidebar } from "@/components/shell/app-sidebar";
+import { SekaniWelcome } from "@/components/shell/sekani-welcome";
 import { TopBar } from "@/components/shell/top-bar";
 import { VoiceAssistant } from "@/components/shell/voice-assistant";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -24,6 +25,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <div className="mx-auto w-full max-w-6xl min-w-0 flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-6">{children}</div>
       </SidebarInset>
       {visibleKeys.includes("ai") && <VoiceAssistant />}
+      <SekaniWelcome firstName={user.name?.trim().split(/\s+/)[0] || null} canTalk={visibleKeys.includes("ai")} />
     </SidebarProvider>
   );
 }

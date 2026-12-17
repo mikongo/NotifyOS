@@ -361,7 +361,7 @@ describe("registry and history", () => {
     expect(await prisma.auditLog.count({ where: { action: "agent.update", actorId: admin.id } })).toBe(1);
     expect((await listAgents(prisma, clerk)).every((agent) => agent.instructions === null)).toBe(true);
     expect((await listAgents(prisma, admin)).every((agent) => agent.instructions !== null)).toBe(true);
-    expect((await listAgents(prisma, admin)).length).toBe(10);
+    expect((await listAgents(prisma, admin)).length).toBe(11);
   });
 
   it("keeps edited agents when reference data is seeded again", async () => {

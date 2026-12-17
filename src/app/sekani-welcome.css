@@ -1,0 +1,145 @@
+/*
+ * Post-sign-in welcome intro (src/components/shell/sekani-welcome.tsx).
+ * Only transform, opacity and clip-path are animated. Colours come from theme.css tokens.
+ * Timeline (ms): overlay 0, mark 150, wordmark 900, rule 1400, greeting 1650, "Talk to Sekani" 2000+, actions 2650.
+ */
+
+@keyframes sw-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sw-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes sw-mark-in {
+  0% { opacity: 0; clip-path: circle(0% at 50% 50%); transform: scale(0.82) rotate(-12deg); }
+  35% { opacity: 1; }
+  100% { opacity: 1; clip-path: circle(72% at 50% 50%); transform: scale(1) rotate(0deg); }
+}
+
+@keyframes sw-glow-in {
+  0% { opacity: 0; transform: scale(0.55); }
+  55% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 0.55; transform: scale(1); }
+}
+
+@keyframes sw-glow-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.8; transform: scale(1.06); }
+}
+
+@keyframes sw-wipe {
+  from { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateX(-10px); }
+  15% { opacity: 1; }
+  to { opacity: 1; clip-path: inset(0 0 0 0); transform: translateX(0); }
+}
+
+@keyframes sw-rule {
+  from { opacity: 0; transform: scaleX(0); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes sw-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sw-letter {
+  from { opacity: 0; transform: translateY(0.45em); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sw-overlay {
+  animation: sw-fade-in 240ms ease-out both;
+}
+
+.sw-overlay[data-state="closing"] {
+  animation: sw-fade-out 300ms ease-in both;
+}
+
+.sw-anim {
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+
+.sw-glow {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--sidebar-foreground) 16%, transparent),
+    color-mix(in oklab, var(--sidebar-foreground) 5%, transparent) 55%,
+    transparent 100%
+  );
+  animation: sw-glow-in 1400ms cubic-bezier(0.16, 1, 0.3, 1) 150ms both,
+    sw-glow-breathe 4800ms ease-in-out 1550ms infinite;
+}
+
+.sw-mark {
+  animation: sw-mark-in 1200ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
+}
+
+.sw-wordmark {
+  animation: sw-wipe 800ms cubic-bezier(0.65, 0, 0.35, 1) 900ms both;
+}
+
+.sw-rule {
+  background: color-mix(in oklab, var(--sidebar-foreground) 22%, transparent);
+  animation: sw-rule 600ms cubic-bezier(0.16, 1, 0.3, 1) 1400ms both;
+}
+
+.sw-greeting {
+  animation: sw-rise 650ms cubic-bezier(0.16, 1, 0.3, 1) 1650ms both;
+}
+
+.sw-subtle {
+  color: color-mix(in oklab, var(--sidebar-foreground) 66%, transparent);
+}
+
+.sw-letter {
+  display: inline-block;
+  white-space: pre;
+  animation: sw-letter 450ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* --sw-i is the letter index, set inline */
+  animation-delay: calc(2000ms + var(--sw-i, 0) * 40ms);
+}
+
+.sw-actions {
+  animation: sw-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) 2650ms both;
+}
+
+.sw-skip {
+  animation: sw-fade-in 400ms ease-out 500ms both;
+}
+
+.sw-skip-quiet {
+  color: color-mix(in oklab, var(--sidebar-foreground) 60%, transparent);
+}
+
+.sw-skip-quiet:hover {
+  color: var(--sidebar-foreground);
+  background: color-mix(in oklab, var(--sidebar-foreground) 8%, transparent);
+}
+
+/* Reduced motion: no movement, everything fades in together. */
+@media (prefers-reduced-motion: reduce) {
+  .sw-anim,
+  .sw-glow,
+  .sw-mark,
+  .sw-wordmark,
+  .sw-rule,
+  .sw-greeting,
+  .sw-letter,
+  .sw-actions,
+  .sw-skip {
+    animation: sw-fade-in 400ms ease-out both !important;
+    animation-delay: 0ms !important;
+    will-change: auto;
+  }
+
+  .sw-glow {
+    opacity: 0.55;
+    animation: none !important;
+  }
+}

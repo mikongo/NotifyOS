@@ -122,6 +122,8 @@ export async function applyRetention(db: PrismaClient, now = new Date()): Promis
         db.agentRun.updateMany({ where: { id: { in: ids } }, data: { input: REMOVED_TEXT, output: null, error: null } }),
       ]);
     }
+    // What Sekani remembers is a copy of the conversation text, so it goes with it.
+    await db.agentMemory.deleteMany({ where: { OR: [{ runId: { in: ids } }, { createdAt: { lt: before } }] } });
     result.conversationsCleared = ids.length;
   }
 

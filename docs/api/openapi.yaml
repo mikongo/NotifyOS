@@ -1800,6 +1800,7 @@ paths:
                 message: { type: string, maxLength: 4000 }
                 conversationId: { type: string, format: uuid }
                 source: { type: string, enum: [CHAT, VOICE] }
+                page: { type: string, maxLength: 200, pattern: "^/[A-Za-z0-9/_-]*$", description: "The page path the person is on, so the agent knows what \"this page\" means" }
       responses:
         "201": { description: The finished run and its tool calls }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1836,6 +1837,30 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { description: Not found, or not yours }
         "409": { description: Already answered }
+  /sekani/check-in:
+    get:
+      summary: "Sekani's check-in for the caller: overdue and due-soon tasks, approvals waiting for them, unread notifications and their last conversation"
+      description: "Requires agents.use. Read from the database only, with no model call."
+      responses:
+        "200": { description: The check-in }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /sekani/memory:
+    get:
+      summary: "How many of the caller's own past turns Sekani remembers, and since when"
+      description: "Requires agents.use. Always the caller's own memory."
+      responses:
+        "200": { description: The count, the oldest date, and whether memory is on }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      summary: "Clear everything Sekani remembers of the caller. Their conversation history is kept"
+      description: "Requires agents.use. Audited."
+      responses:
+        "200": { description: How many memories were removed }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { description: Rate limited }
   /voice/transcribe:
     post:
       summary: "Speech to text. The audio is passed to OpenAI and not stored"
