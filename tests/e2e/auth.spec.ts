@@ -45,6 +45,9 @@ test.describe.serial("invitation-only sign-in", () => {
     await page.getByLabel("Confirm password").fill("attacker-password-123");
     await page.getByRole("button", { name: "Set password" }).click();
     await expect(alertOn(page)).toContainText("invalid or has expired");
+    // Someone who comes back through their old link can still get to sign-in from here.
+    await page.getByRole("link", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/login$/);
   });
 
   test("a password can never reach the URL, even if the form submits before the page is ready", async ({ browser }) => {
