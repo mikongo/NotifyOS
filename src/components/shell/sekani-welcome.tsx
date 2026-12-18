@@ -11,6 +11,24 @@ const READY_MS_REDUCED = 400;
 const IDLE_CLOSE_MS = 9000;
 const CLOSE_MS = 300;
 const TAGLINE = "Talk to Sekani";
+const MARK_SRC = "/brand/sekani-mark.png";
+const WORDMARK_SRC = "/brand/notify-labs-wordmark-light.png";
+/** The longest the intro waits for its images before playing anyway. */
+const PRELOAD_LIMIT_MS = 1500;
+
+/** Loads and decodes the logo images, so the lion is on screen when its animation starts rather than popping in late. */
+function preloadImages() {
+  const load = (src: string) => new Promise<void>((resolve) => {
+    const image = new window.Image();
+    image.onload = () => { image.decode().then(() => resolve(), () => resolve()); };
+    image.onerror = () => resolve();
+    image.src = src;
+  });
+  return Promise.race([
+    Promise.all([load(MARK_SRC), load(WORDMARK_SRC)]).then(() => undefined),
+    new Promise<void>((resolve) => window.setTimeout(resolve, PRELOAD_LIMIT_MS)),
+  ]);
+}
 
 type Phase = "intro" | "ready" | "closing";
 
@@ -20,7 +38,7 @@ function prefersReducedMotion() {
 
 /**
  * Plays once after sign-in: the login form sets sessionStorage "sekani-welcome" = "pending",
- * and this overlay consumes the flag. Automated browsers skip it unless window.__SEKANI_WELCOME_FORCE is true.
+ * and this overlay consumes the flag once its images have loaded (or after 1.5 s at most). Automated browsers skip it unless window.__SEKANI_WELCOME_FORCE is true.
  */
 export function SekaniWelcome({ firstName, canTalk }: { firstName: string | null; canTalk: boolean }) {
   const [open, setOpen] = useState(false);
@@ -46,12 +64,19 @@ export function SekaniWelcome({ firstName, canTalk }: { firstName: string | null
       window.sessionStorage.removeItem(STORAGE_KEY);
       return;
     }
-    const frame = window.requestAnimationFrame(() => {
-      window.sessionStorage.removeItem(STORAGE_KEY);
-      setPhase("intro");
-      setOpen(true);
+    // Strict Mode mounts twice; only the mount that is still current opens it and clears the flag.
+    let cancelled = false;
+    let frame = 0;
+    void preloadImages().then(() => {
+      if (cancelled) return;
+      frame = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        window.sessionStorage.removeItem(STORAGE_KEY);
+        setPhase("intro");
+        setOpen(true);
+      });
     });
-    return () => window.cancelAnimationFrame(frame);
+    return () => { cancelled = true; window.cancelAnimationFrame(frame); };
   }, []);
 
   const close = useCallback(() => {
@@ -164,8 +189,10 @@ export function SekaniWelcome({ firstName, canTalk }: { firstName: string | null
         <div className="relative size-24 sm:size-32">
           <div aria-hidden className="sw-glow pointer-events-none absolute -inset-[70%] rounded-full" />
           <Image
-            src="/brand/sekani-mark.png"
+            src={MARK_SRC}
             alt=""
+            unoptimized
+            priority
             aria-hidden
             width={256}
             height={256}
@@ -176,8 +203,10 @@ export function SekaniWelcome({ firstName, canTalk }: { firstName: string | null
         </div>
 
         <Image
-          src="/brand/notify-labs-wordmark-light.png"
+          src={WORDMARK_SRC}
           alt="Notify Labs"
+          unoptimized
+          priority
           width={664}
           height={163}
           sizes="(min-width: 640px) 240px, 184px"
