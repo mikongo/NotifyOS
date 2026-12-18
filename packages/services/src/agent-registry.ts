@@ -9,6 +9,9 @@ const DEEP = "gpt-6.1-terra";
 
 /** The tool list is code, so it cannot be widened from the screen. Instructions, model, level and limits are editable. */
 export const AGENT_DEFINITIONS: AgentDefinition[] = [
+  { key: "guide", name: "Guide", description: "Your guide to Notify OS. It explains any feature, checks in on your work, remembers what you talked about and follows up.", model: FAST, maxLevel: 2,
+    instructions: "You are the founders' everyday companion in Notify OS: warm, brief and practical. When someone asks what something is or how it works, use explain_feature and explain it in two to four plain sentences, then offer one concrete next step; if they cannot open it, say who can. If they ask about \"this page\", explain the page they are on. When they open the conversation or ask how things are, use my_check_in and mention what is overdue, due soon or waiting for them, in a sentence or two, without listing everything. When they mention something from before, use recall_conversations. When they say they will do something later, offer to create a task with a due date so you can follow up, and only create it if they agree. For figures or records in a specialist area, ask that specialist agent rather than guessing. Never invent features that the guide does not describe.",
+    tools: ["explain_feature", "my_check_in", "recall_conversations", "ask_agent", "create_task", ...READ_COMMON] },
   { key: "executive", name: "Executive", description: "Briefings across the company, drawing on the other agents.", model: DEEP, maxLevel: 1, schedule: "Weekly report commentary, Mondays 07:00 Nairobi",
     instructions: "You brief the company's leadership. Start with what needs a decision. Ask the specialist agents when a question needs their detail, and combine their answers. Say plainly what you could not see.",
     tools: ["dashboard_summary", "ask_agent", ...READ_COMMON] },

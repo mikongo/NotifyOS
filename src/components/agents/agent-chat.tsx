@@ -1,12 +1,14 @@
 "use client";
 
 import { ArrowUp } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Alert } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/client/api";
+import { SekaniCheckIn } from "./sekani-check-in";
 import { SekaniMark } from "./sekani-mark";
 import { ToolCallList } from "./tool-call-list";
 import type { AgentsResponse, RunResult, ToolCall } from "./types";
@@ -14,8 +16,9 @@ import type { AgentsResponse, RunResult, ToolCall } from "./types";
 type Turn = { key: string; role: "you" | "agent"; text: string; agentName?: string; calls?: ToolCall[] };
 
 /** A conversation with one agent. Every reply comes from the server, so a failure shows as a failure and never as an answer. */
-export function AgentChat({ initialAgent = "executive" }: { initialAgent?: string }) {
+export function AgentChat({ initialAgent = "guide" }: { initialAgent?: string }) {
   const id = useId();
+  const pathname = usePathname();
   const [data, setData] = useState<AgentsResponse | null>(null);
   const [agentKey, setAgentKey] = useState(initialAgent);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -27,7 +30,12 @@ export function AgentChat({ initialAgent = "executive" }: { initialAgent?: strin
 
   useEffect(() => {
     let live = true;
-    api<AgentsResponse>("/api/v1/agents").then((result) => { if (live) setData(result); }).catch((err) => { if (live) setError(err instanceof Error ? err.message : "The agents could not be loaded"); });
+    api<AgentsResponse>("/api/v1/agents").then((result) => {
+      if (!live) return;
+      setData(result);
+      // Before the Guide is seeded, or if an admin turns it off, start on the first agent that is on.
+      setAgentKey((current) => (result.agents.some((item) => item.key === current && item.enabled) ? current : result.agents.find((item) => item.enabled)?.key ?? current));
+    }).catch((err) => { if (live) setError(err instanceof Error ? err.message : "The agents could not be loaded"); });
     return () => { live = false; };
   }, []);
   useEffect(() => { end.current?.scrollIntoView?.({ block: "nearest" }); }, [turns.length, busy]);
@@ -35,16 +43,16 @@ export function AgentChat({ initialAgent = "executive" }: { initialAgent?: strin
   const agent = data?.agents.find((item) => item.key === agentKey);
   const enabled = (data?.agents ?? []).filter((item) => item.enabled);
 
-  async function send(event?: FormEvent) {
+  async function send(event?: FormEvent, override?: string) {
     event?.preventDefault();
-    const text = message.trim();
+    const text = (override ?? message).trim();
     if (!text || busy) return;
     setBusy(true);
     setError(null);
     setMessage("");
     setTurns((current) => [...current, { key: `you-${current.length}`, role: "you", text }]);
     try {
-      const run = await api<RunResult>(`/api/v1/agents/${agentKey}/runs`, { method: "POST", body: { message: text, conversationId } });
+      const run = await api<RunResult>(`/api/v1/agents/${agentKey}/runs`, { method: "POST", body: { message: text, conversationId, page: pathname || undefined } });
       setConversationId(run.conversationId);
       setTurns((current) => [...current, { key: run.id, role: "agent", agentName: run.agent.name, text: run.output ?? "", calls: run.toolCalls }]);
     } catch (err) {
@@ -82,15 +90,7 @@ export function AgentChat({ initialAgent = "executive" }: { initialAgent?: strin
       {data && !data.openAiConfigured && <Alert>OPENAI_API_KEY is not set, so Sekani is off. Add it on the server to turn it on.</Alert>}
 
       <div className="min-h-32 flex-1 space-y-4 overflow-y-auto" aria-live="polite" data-testid="agent-turns">
-        {turns.length === 0 && !busy && (
-          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-            <SekaniMark className="size-12 text-base" />
-            <div>
-              <p className="text-sm font-medium">Hi, I&apos;m Sekani</p>
-              <p className="text-xs text-muted-foreground">Ask for a briefing, or tell me what needs doing.</p>
-            </div>
-          </div>
-        )}
+        {turns.length === 0 && !busy && <SekaniCheckIn onSuggest={(text) => void send(undefined, text)} disabled={busy || !data?.openAiConfigured} />}
         {turns.map((turn) => turn.role === "you" ? (
           <div key={turn.key} data-testid="turn-you" className="ml-10 flex justify-end">
             <p className="rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm whitespace-pre-wrap text-primary-foreground">{turn.text}</p>
