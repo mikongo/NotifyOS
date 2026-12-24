@@ -4,11 +4,11 @@
  * Text on charts uses the normal text tokens, never these.
  */
 :root {
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
+  --series-1: #0c9185;
+  --series-2: #d99a00;
 }
 
-/* Marketing charts. A colour keeps one meaning everywhere. */
+/* Channels and formats. A colour keeps one meaning everywhere. */
 :root {
   --channel-instagram: #0c9185;
   --channel-linkedin: #d99a00;

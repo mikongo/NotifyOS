@@ -18,9 +18,9 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   const published = content.filter((item) => item.status === "PUBLISHED" && item.publishDate && item.publishDate > current.from && item.publishDate <= current.to).length;
   const active = campaigns.filter((campaign) => campaign.status === "ACTIVE").length;
   const rows: [string, string, string][] = [
-    ["Views", social?.views ? String(social.views.value) : "No data", social?.views?.previous?.toString() ?? "No data"],
-    ["Engagement", social?.engagement ? `${social.engagement.value}%` : "No data", social?.engagement?.previous != null ? `${social.engagement.previous}%` : "No data"],
-    ["New followers", social?.followers ? String(social.followers.value) : "No data", social?.followers?.previous?.toString() ?? "No data"],
+    ["Views", social?.views ? String(social.views.value) : "0", social?.views?.previous?.toString() ?? "0"],
+    ["Engagement", `${social?.engagement?.value ?? 0}%`, `${social?.engagement?.previous ?? 0}%`],
+    ["New followers", social?.followers ? String(social.followers.value) : "0", social?.followers?.previous?.toString() ?? "0"],
     ["Campaign leads", leads ? String(leads.total) : "No access", leads ? String(leads.previous) : "No access"],
     ["Content published", String(published), "Not compared"],
     ["Active campaigns, today", String(active), "Not compared"],
@@ -49,7 +49,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         <li>Mark content as published when it goes out.</li>
       </ul>
       <h2 className="mt-5 mb-1 text-base font-semibold">Limits of this report</h2>
-      <p>{social ? "" : "No social accounts are connected, so there are no view, engagement or follower figures. "}Leads count only when tagged with a campaign, and their channel comes from free text. Figures show what happened together, not what caused it.</p>
+      <p>{social ? "" : "No social accounts are connected, so view, engagement and follower figures stay at 0. "}Leads count only when tagged with a campaign, and their channel comes from free text. Figures show what happened together, not what caused it.</p>
     </article>
   );
 }

@@ -4,13 +4,13 @@
  */
 :root {
   /* Brand palette */
-  --brand-primary: #111111;
-  --brand-secondary: #262626;
-  --brand-accent: #f1f1f1;
-  --brand-background: #ffffff;
-  --brand-dark: #000000;
-  --brand-text: #171717;
-  --brand-muted-text: #737373;
+  --brand-primary: #113337;
+  --brand-secondary: #23474b;
+  --brand-accent: #daf5f6;
+  --brand-background: #f5f8f7;
+  --brand-dark: #0d2224;
+  --brand-text: #0e1b1d;
+  --brand-muted-text: #4d6062;
 
   /* Application surfaces */
   --background: var(--brand-background);
@@ -23,22 +23,43 @@
   --primary-foreground: #ffffff;
   --secondary: var(--brand-secondary);
   --secondary-foreground: #ffffff;
-  --muted: #f4f4f5;
+  --muted: #eaf0ef;
   --muted-foreground: var(--brand-muted-text);
   --accent: var(--brand-accent);
-  --accent-foreground: var(--brand-primary);
+  --accent-foreground: var(--brand-text);
   --destructive: #b42318;
-  --border: #e5e5e5;
-  --input: #d4d4d4;
-  --ring: #737373;
+  --border: #dce6e4;
+  --input: #cbd9d6;
+  --ring: #0a776d;
   --radius: 0.5rem;
+  --radius-panel: 18px;
 
-  /* Chart series, used from Phase 6 */
-  --chart-1: #171717;
-  --chart-2: #404040;
-  --chart-3: #737373;
-  --chart-4: #a3a3a3;
-  --chart-5: #d4d4d4;
+  /* Links, progress and the highlighted bar */
+  --link: #0a776d;
+  --highlight: #daf5f6;
+  --waiting: #fde9b8;
+  --waiting-foreground: #6b3f00;
+
+  /* The four top cards, always used in this order */
+  --tone-1: #113337;
+  --tone-1-dot: #1f5157;
+  --tone-1-text: #ffffff;
+  --tone-2: #0a776d;
+  --tone-2-dot: #1c9a8d;
+  --tone-2-text: #ffffff;
+  --tone-3: #bfeae3;
+  --tone-3-dot: #8fddd3;
+  --tone-3-text: #0e1b1d;
+  --tone-4: #ffe3a3;
+  --tone-4-dot: #ffcb52;
+  --tone-4-text: #0e1b1d;
+
+  /* Chart series */
+  --chart-1: #113337;
+  --chart-2: #0c9185;
+  --chart-3: #d99a00;
+  --chart-4: #8dbdbf;
+  --chart-5: #cfe0df;
 
   /* Sidebar */
   --sidebar: #132d30;
@@ -51,38 +72,10 @@
   --sidebar-ring: #ffffff;
 }
 
-/*
- * Marketing brand. Scoped to pages that carry data-brand="marketing", and set on body so dialogs match too.
- */
-body:has([data-brand="marketing"]) {
-  --background: #f5f8f7;
-  --foreground: #0e1b1d;
-  --card: #ffffff;
-  --card-foreground: #0e1b1d;
-  --popover-foreground: #0e1b1d;
-  --primary: #113337;
-  --primary-foreground: #ffffff;
-  --muted: #eaf0ef;
-  --muted-foreground: #4d6062;
-  --accent: #daf5f6;
-  --accent-foreground: #0e1b1d;
-  --border: #dce6e4;
-  --input: #cbd9d6;
-  --ring: #0a776d;
-  --link: #0a776d;
-  --highlight: #daf5f6;
-  --waiting: #fde9b8;
-  --waiting-foreground: #6b3f00;
-  --kpi-views: #113337;
-  --kpi-views-dot: #1f5157;
-  --kpi-views-text: #ffffff;
-  --kpi-engagement: #0a776d;
-  --kpi-engagement-dot: #1c9a8d;
-  --kpi-engagement-text: #ffffff;
-  --kpi-followers: #bfeae3;
-  --kpi-followers-dot: #8fddd3;
-  --kpi-followers-text: #0e1b1d;
-  --kpi-leads: #ffe3a3;
-  --kpi-leads-dot: #ffcb52;
-  --kpi-leads-text: #0e1b1d;
+@media print {
+  :root {
+    --background: #ffffff;
+    --foreground: #000000;
+    --muted-foreground: #000000;
+  }
 }
