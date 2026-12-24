@@ -39,6 +39,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-[14px]">
+      <h1 className="sr-only">Marketing</h1>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Greeting firstName={firstName} />
@@ -52,12 +53,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <div className="grid gap-[14px] sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard tone="views" label="Views" icon={<Eye className="size-5" />} value={social?.views ? compact(social.views.value) : null} change={social?.views && percentChange(social.views)} note={noSource} />
-        <KpiCard tone="engagement" label="Engagement" icon={<Heart className="size-5" />} value={social?.engagement ? `${social.engagement.value}%` : null}
-          change={social?.engagement && social.engagement.previous !== null ? `${arrow(social.engagement.value - social.engagement.previous)} ${Math.abs(social.engagement.value - social.engagement.previous).toFixed(1)} pts` : null} note={noSource} />
-        <KpiCard tone="followers" label="New followers" icon={<UserPlus className="size-5" />} value={social?.followers ? `+${compact(social.followers.value)}` : null} change={social?.followers && percentChange(social.followers)} note={noSource} />
-        <KpiCard tone="leads" label="Leads" icon={<Target className="size-5" />} value={leads ? String(leads.total) : null} change={leads ? `${arrow(difference)} ${Math.abs(difference)}` : null} note="Needs CRM access" />
+      <div className="@container">
+        <div className="grid gap-[14px] sm:grid-cols-2 @3xl:grid-cols-4">
+          <KpiCard tone="views" label="Views" icon={<Eye className="size-5" />} value={social?.views ? compact(social.views.value) : null} change={social?.views && percentChange(social.views)} note={noSource} />
+          <KpiCard tone="engagement" label="Engagement" icon={<Heart className="size-5" />} value={social?.engagement ? `${social.engagement.value}%` : null}
+            change={social?.engagement && social.engagement.previous !== null ? `${arrow(social.engagement.value - social.engagement.previous)} ${Math.abs(social.engagement.value - social.engagement.previous).toFixed(1)} pts` : null} note={noSource} />
+          <KpiCard tone="followers" label="New followers" icon={<UserPlus className="size-5" />} value={social?.followers ? `+${compact(social.followers.value)}` : null} change={social?.followers && percentChange(social.followers)} note={noSource} />
+          <KpiCard tone="leads" label="Leads" icon={<Target className="size-5" />} value={leads ? String(leads.total) : null} change={leads ? `${arrow(difference)} ${Math.abs(difference)}` : null} note="Needs CRM access" />
+        </div>
       </div>
 
       <div className="grid gap-[14px] xl:grid-cols-[2fr_1fr]">

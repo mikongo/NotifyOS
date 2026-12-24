@@ -9,5 +9,5 @@ export function Greeting({ firstName }: { firstName: string | null }) {
     const hour = new Date().getHours();
     setPart(hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening");
   }, []);
-  return <h1 className="text-[34px] leading-tight font-semibold">{part ?? "Hello"}{firstName ? `, ${firstName}` : ""}</h1>;
+  return <h2 className="text-[34px] leading-tight font-semibold">{part ?? "Hello"}{firstName ? `, ${firstName}` : ""}</h2>;
 }

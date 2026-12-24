@@ -34,7 +34,7 @@ export function KpiCard({ tone, label, icon, value, change, note }: { tone: keyo
     <div className={cn("relative flex min-h-32 flex-col justify-between overflow-hidden rounded-[18px] p-5", card)} data-testid={`kpi-${tone}`}>
       <span aria-hidden className={cn("absolute -top-6 -right-6 size-24 rounded-full", dot)} />
       <span aria-hidden className="absolute top-4 right-4">{icon}</span>
-      <p className="text-sm">{label}</p>
+      <p className="relative text-sm">{label}</p>
       {value === null
         ? <p className="text-sm font-medium">{note}</p>
         : <p className="flex items-baseline gap-2"><span className="font-(family-name:--font-outfit) text-[38px] leading-none font-semibold">{value}</span>{change && <span className="text-xs font-semibold">{change}</span>}</p>}
