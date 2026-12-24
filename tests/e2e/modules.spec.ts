@@ -139,7 +139,7 @@ test.describe.serial("projects", () => {
 test.describe.serial("marketing and partnerships", () => {
   test("a campaign shows real results", async ({ browser }) => {
     const { page, context } = await session(browser, MARKETER);
-    await page.goto("/marketing");
+    await page.goto("/marketing/campaigns");
     await page.getByRole("button", { name: "New campaign" }).click();
     await dialog(page).getByLabel("Name").fill("Q4 Launch");
     await dialog(page).getByLabel("Budget in KES").fill("20000");
@@ -165,7 +165,7 @@ test.describe.serial("marketing and partnerships", () => {
     await seller.context.close();
 
     const again = await session(browser, MARKETER);
-    await again.page.goto("/marketing");
+    await again.page.goto("/marketing/campaigns");
     await again.page.getByRole("link", { name: "Q4 Launch" }).click();
     await expect(again.page.getByTestId("campaign-Leads")).toHaveText("1");
     await again.context.close();

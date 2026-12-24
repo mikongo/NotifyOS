@@ -6,18 +6,26 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDate, titleCase, toClient } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
+import { AskButton } from "../_components/sekani-ask";
+import { WeekBoard } from "../_components/week-board";
 import { EditContent, NewContent } from "../marketing-forms";
 
-export default async function ContentPage() {
+export default async function ContentPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+  const { week } = await searchParams;
   const user = await requireUser("marketing.read");
   const canWrite = hasPermission(user, "marketing.write");
   const [content, campaigns] = await Promise.all([listContent(db), canWrite ? listCampaigns(db) : []]);
   const items = toClient(content);
   return (
     <>
+      <h1 className="sr-only">Content calendar</h1>
+      <WeekBoard items={items} week={week} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">A plan of what goes out when. Publishing happens on each channel, and you record it here.</p>
-        {canWrite && <NewContent campaigns={campaigns.map((c) => ({ value: c.id, label: c.name }))} />}
+        <div className="flex gap-2">
+          <AskButton agentKey="content-creator" message="Suggest content ideas for this week.">Suggest ideas for this week</AskButton>
+          {canWrite && <NewContent campaigns={campaigns.map((c) => ({ value: c.id, label: c.name }))} />}
+        </div>
       </div>
       <div className="overflow-x-auto rounded-lg border bg-card">
         <Table>
