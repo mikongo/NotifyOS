@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { formatDate, formatMoney } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
-import { AgeingChart, CashChart, RevenueExpensesChart } from "./charts";
+import { AgeingChart, CashChart, RevenueExpensesChart } from "../finance/charts";
 
 const PERIODS: { key: PeriodKey; label: string; previous: string }[] = [
   { key: "month", label: "This month", previous: "last month" },
@@ -67,10 +67,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Stat testId="stat-revenue" label="Revenue" value={kes(finance.revenue)} note={`${kes(finance.previous.revenue)} ${period.previous}`} href={`/finance?report=pnl&from=${formatDate(finance.period.from)}&to=${formatDate(finance.period.to)}`} />
-            <Stat testId="stat-expenses" label="Expenses" value={kes(finance.expenses)} note={`${kes(finance.previous.expenses)} ${period.previous}`} href={`/finance?report=pnl&from=${formatDate(finance.period.from)}&to=${formatDate(finance.period.to)}`} />
-            <Stat testId="stat-net" label="Net profit" value={kes(finance.netProfit)} note={`${kes(finance.previous.netProfit)} ${period.previous}`} href={`/finance?report=pnl&from=${formatDate(finance.period.from)}&to=${formatDate(finance.period.to)}`} />
-            <Stat testId="stat-cash" label="Cash and bank, today" value={kes(finance.cash)} href="/finance?report=cf" />
+            <Stat testId="stat-revenue" label="Revenue" value={kes(finance.revenue)} note={`${kes(finance.previous.revenue)} ${period.previous}`} href={`/finance/reports?report=pnl&from=${formatDate(finance.period.from)}&to=${formatDate(finance.period.to)}`} />
+            <Stat testId="stat-expenses" label="Expenses" value={kes(finance.expenses)} note={`${kes(finance.previous.expenses)} ${period.previous}`} href={`/finance/reports?report=pnl&from=${formatDate(finance.period.from)}&to=${formatDate(finance.period.to)}`} />
+            <Stat testId="stat-net" label="Net profit" value={kes(finance.netProfit)} note={`${kes(finance.previous.netProfit)} ${period.previous}`} href={`/finance/reports?report=pnl&from=${formatDate(finance.period.from)}&to=${formatDate(finance.period.to)}`} />
+            <Stat testId="stat-cash" label="Cash and bank, today" value={kes(finance.cash)} href="/finance/reports?report=cf" />
             <Stat testId="stat-receivables" label="Clients owe us, today" value={kes(finance.receivables.total)} note={`${kes(finance.receivables.overdueTotal)} overdue`} href="/finance/invoices" />
             <Stat testId="stat-payables" label="We owe suppliers, today" value={kes(finance.payables)} href="/finance/expenses" />
           </div>

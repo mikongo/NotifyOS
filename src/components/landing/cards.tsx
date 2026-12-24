@@ -27,10 +27,12 @@ const TONES = {
   2: ["bg-tone-2 text-tone-2-text", "bg-tone-2-dot"],
   3: ["bg-tone-3 text-tone-3-text", "bg-tone-3-dot"],
   4: ["bg-tone-4 text-tone-4-text", "bg-tone-4-dot"],
+  highlight: ["bg-accent text-accent-foreground", "bg-tone-3-dot/50"],
+  plain: ["border bg-card", "bg-muted"],
 } as const;
 
 /** A top card. A figure with no data yet is passed as zero, with a note saying why. */
-export function MetricCard({ tone, label, icon, value, change, note, testId }: { tone: keyof typeof TONES; label: string; icon?: ReactNode; value: string; change?: string | null; note?: string; testId?: string }) {
+export function MetricCard({ tone, label, icon, value, change, note, testId }: { tone: keyof typeof TONES; label: string; icon?: ReactNode; value: ReactNode; change?: string | null; note?: string; testId?: string }) {
   const [card, dot] = TONES[tone];
   return (
     <div className={cn("relative flex min-h-32 flex-col justify-between gap-2 overflow-hidden rounded-panel p-5", card)} data-testid={testId}>

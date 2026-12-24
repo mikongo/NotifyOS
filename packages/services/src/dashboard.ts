@@ -139,6 +139,7 @@ async function financeSection(db: PrismaClient, key: PeriodKey, now: Date) {
     receivables: ageing,
     months,
     draftJournals,
+    expenseAccounts: current.expenses.rows.map(({ name, amount }) => ({ name, amount })),
   };
 }
 

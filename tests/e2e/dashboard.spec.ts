@@ -39,6 +39,19 @@ test("every headline figure on the screen equals the finance reports", async ({ 
   await expect(page.getByText("From posted journals only")).toBeVisible();
 });
 
+test("the Finance Overview shows the same figures as the Executive Dashboard, for every period", async ({ page }) => {
+  await login(page, DIRECTOR);
+  const ids = ["stat-revenue", "stat-expenses", "stat-net", "stat-cash", "stat-receivables", "stat-payables"];
+  for (const period of ["month", "quarter", "year", "last12"]) {
+    const read = async (path: string) => {
+      await page.goto(`${path}?period=${period}`);
+      return Promise.all(ids.map((id) => page.getByTestId(id).textContent()));
+    };
+    const old = await read("/dashboard");
+    expect(await read("/finance"), period).toEqual(old);
+  }
+});
+
 test("charts draw real marks, and the figures are also available as a table", async ({ page }) => {
   await login(page, DIRECTOR);
   await page.goto("/dashboard");

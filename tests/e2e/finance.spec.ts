@@ -169,10 +169,10 @@ test.describe.serial("finance", () => {
 
   test("reports balance, and change by exactly what was posted", async ({ page }) => {
     await login(page, CLERK);
-    await page.goto(`/finance?report=bs&to=${TODAY}`);
+    await page.goto(`/finance/reports?report=bs&to=${TODAY}`);
     expect(money(await page.getByTestId("total-Total assets").textContent())).toBe(money(await page.getByTestId("total-Total liabilities and equity").textContent()));
 
-    await page.goto(`/finance?report=tb&to=${TODAY}`);
+    await page.goto(`/finance/reports?report=tb&to=${TODAY}`);
     expect(money(await page.getByTestId("tb-debit").textContent())).toBe(money(await page.getByTestId("tb-credit").textContent()));
 
     const from = `${TODAY.slice(0, 4)}-01-01`;
@@ -180,7 +180,7 @@ test.describe.serial("finance", () => {
     const rent = pnl.data.expenses.rows.find((r: { code: string }) => r.code === "5200");
     expect(rent.amount).toBe("10000.00");
 
-    await page.goto(`/finance?report=cf&from=${from}&to=${TODAY}`);
+    await page.goto(`/finance/reports?report=cf&from=${from}&to=${TODAY}`);
     await expect(page.getByTestId("total-Closing cash")).toBeVisible();
     const trial = await (await page.request.get(`/api/v1/reports/trial-balance?to=${TODAY}`)).json();
     const bank = trial.data.rows.find((r: { code: string }) => r.code === "1010");
@@ -276,7 +276,7 @@ test.describe.serial("finance", () => {
   test("permissions hold on pages and APIs", async ({ browser }) => {
     const seller = await session(browser, SELLER);
     await expect(seller.page.locator('[data-sidebar="sidebar"]').getByRole("link", { name: "Finance" })).toHaveCount(0);
-    for (const href of ["/finance", "/finance/journals", "/finance/invoices", "/finance/bank", "/finance/settings"]) {
+    for (const href of ["/finance", "/finance/reports", "/finance/journals", "/finance/invoices", "/finance/bank", "/finance/settings"]) {
       await seller.page.goto(href);
       await expect(seller.page, href).toHaveURL(/\/forbidden/);
     }

@@ -18,6 +18,11 @@
   --format-carousel: #3f7f85;
   --format-clip: #8dbdbf;
   --format-blog: #cfe0df;
+  /* Shares of a whole, largest first. */
+  --slice-1: #113337;
+  --slice-2: #3f7f85;
+  --slice-3: #8dbdbf;
+  --slice-4: #cfe0df;
   --heat-1: #e9f6f4;
   --heat-2: #c4e8e3;
   --heat-3: #8fd3cb;
