@@ -9,5 +9,5 @@ export default defineConfig({
   // Dev compiles each route on first use.
   timeout: 480000,
   expect: { timeout: 120000 },
-  webServer: (base.webServer as NonNullable<Extract<typeof base.webServer, unknown[]>>).map((server, index) => (index === 1 ? { ...server, command: "node -e \"require('fs').rmSync('.next/dev',{recursive:true,force:true})\" && npx next dev -p 3100" } : server)),
+  webServer: (base.webServer as NonNullable<Extract<typeof base.webServer, unknown[]>>).map((server, index) => (index === 1 ? { ...server, command: "node -e \"require('fs').rmSync('.next/dev',{recursive:true,force:true})\" && npx next dev -p 3101" } : server)),
 });
