@@ -41,12 +41,12 @@
   --chart-5: #d4d4d4;
 
   /* Sidebar */
-  --sidebar: #000000;
+  --sidebar: #132d30;
   --sidebar-foreground: #f5f5f5;
   --sidebar-primary: #ffffff;
-  --sidebar-primary-foreground: #000000;
-  --sidebar-accent: #262626;
+  --sidebar-primary-foreground: #132d30;
+  --sidebar-accent: #23474b;
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #262626;
+  --sidebar-border: #23474b;
   --sidebar-ring: #ffffff;
 }
