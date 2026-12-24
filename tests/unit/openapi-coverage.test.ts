@@ -3,7 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const API_V1 = path.resolve(__dirname, "../../src/app/api/v1");
-const spec = readFileSync(path.resolve(__dirname, "../../docs/api/openapi.yaml"), "utf8");
+// Git on Windows may check the file out with CRLF line endings; the checks below look for "\n".
+const spec = readFileSync(path.resolve(__dirname, "../../docs/api/openapi.yaml"), "utf8").replace(/\r\n/g, "\n");
 
 function routes(dir: string): { method: string; route: string }[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
