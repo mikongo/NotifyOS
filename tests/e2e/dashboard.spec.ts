@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "./global-setup";
 
-const FINANCE = "shell-finance@notify.test";
+const DIRECTOR = "shell-founder@notify.test";
 const PM = "shell-pm@notify.test";
 const MEMBER = "shell-member@notify.test";
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -12,16 +12,16 @@ async function login(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /^Welcome(?! back)/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
 }
 
 const money = (text: string | null) => (text ?? "").replace(/[^0-9.-]/g, "");
 
 test("every headline figure on the screen equals the finance reports", async ({ page }) => {
-  await login(page, FINANCE);
+  await login(page, DIRECTOR);
   const accounts = await (await page.request.get("/api/v1/accounts")).json();
   const id = (code: string) => accounts.data.find((a: { code: string }) => a.code === code).id;
-  const origin = { Origin: "http://localhost:3100" };
+  const origin = { Origin: "http://localhost:3101" };
   // Real postings through the API, so this holds even when this spec runs alone.
   const draft = await page.request.post("/api/v1/journals", { headers: origin, data: { date: TODAY, description: "Dashboard sale", lines: [{ accountId: id("1010"), debit: "4321.10", credit: "0" }, { accountId: id("4000"), debit: "0", credit: "4321.10" }] } });
   await page.request.post(`/api/v1/journals/${(await draft.json()).data.id}/post`, { headers: origin });
@@ -40,7 +40,7 @@ test("every headline figure on the screen equals the finance reports", async ({ 
 });
 
 test("charts draw real marks, and the figures are also available as a table", async ({ page }) => {
-  await login(page, FINANCE);
+  await login(page, DIRECTOR);
   await page.goto("/dashboard");
   for (const chart of ["chart-revenue-expenses", "chart-cash", "chart-ageing"]) {
     await expect(page.getByTestId(chart).locator("svg.recharts-surface").first()).toBeVisible();
@@ -58,7 +58,7 @@ test("charts draw real marks, and the figures are also available as a table", as
 });
 
 test("the period buttons change the range", async ({ page }) => {
-  await login(page, FINANCE);
+  await login(page, DIRECTOR);
   await page.goto("/dashboard");
   await page.getByRole("link", { name: "This month" }).click();
   await expect(page).toHaveURL(/period=month/);
@@ -66,18 +66,11 @@ test("the period buttons change the range", async ({ page }) => {
   await expect(page.getByTestId("stat-revenue").locator("..")).toContainText("last month");
 });
 
-test("roles without Finance receive no financial figures at all", async ({ page }) => {
+test("the company dashboard is closed to department roles, on the page and the API", async ({ page }) => {
   await login(page, PM);
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { level: 1, name: "Executive Dashboard" })).toBeVisible();
-  await expect(page.getByTestId("stat-projects")).toBeVisible();
-  await expect(page.getByTestId("stat-revenue")).toHaveCount(0);
-  await expect(page.getByTestId("chart-cash")).toHaveCount(0);
-  const html = await (await page.request.get("/dashboard")).text();
-  expect(html).not.toContain("closingCash");
-  const api = await (await page.request.get("/api/v1/dashboard")).json();
-  expect(api.data.finance).toBeNull();
-  expect(api.data.sales).toBeNull();
+  await expect(page).toHaveURL(/\/forbidden/);
+  expect((await page.request.get("/api/v1/dashboard")).status()).toBe(403);
 });
 
 test("a role without dashboard access is refused on the page and the API", async ({ page }) => {
@@ -92,7 +85,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
   test("nothing scrolls sideways", async ({ page }) => {
-    await login(page, FINANCE);
+    await login(page, DIRECTOR);
     await page.goto("/dashboard");
     await expect(page.getByTestId("chart-cash").locator("svg.recharts-surface").first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

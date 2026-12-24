@@ -8,7 +8,7 @@ const FINANCE = "shell-finance@notify.test";
 const ADMIN = "shell-admin@notify.test";
 const SALES = "shell-sales@notify.test";
 const MEMBER = "shell-member@notify.test";
-const ORIGIN = { Origin: "http://localhost:3100" };
+const ORIGIN = { Origin: "http://localhost:3101" };
 const prisma = new PrismaClient();
 test.afterAll(() => prisma.$disconnect());
 
@@ -17,11 +17,11 @@ async function login(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /^Welcome(?! back)/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
 }
 
 async function asUser(browser: Browser, email: string) {
-  const context = await browser.newContext({ baseURL: "http://localhost:3100" });
+  const context = await browser.newContext({ baseURL: "http://localhost:3101" });
   const page = await context.newPage();
   await login(page, email);
   return { page, close: () => context.close() };

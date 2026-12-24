@@ -115,7 +115,7 @@ describe("document access", () => {
       [marketer, ["Open", "Restricted"]],
       [member, ["Open"]],
       [finance, ["Open"]],
-      [founder, ["Open"]],
+      [founder, ["Contract", "Open"]],
       [hr, ["Contract", "Open"]],
       [root, ["Contract", "Open", "Restricted"]],
     ] as [Actor, string[]][]) {
@@ -125,7 +125,9 @@ describe("document access", () => {
     }
     await expect(getDocument(prisma, member, restricted.id)).rejects.toThrow(/not found/);
     await expect(downloadVersion(prisma, member, restricted.id)).rejects.toThrow(/not found/);
-    await expect(getDocument(prisma, founder, contract.id)).rejects.toThrow(/not found/);
+    // A director may open an HR document but not change it.
+    await expect(updateDocument(prisma, founder, contract.id, { title: "Changed" })).rejects.toThrow(/permission/);
+    await expect(getDocument(prisma, member, contract.id)).rejects.toThrow(/not found/);
     await expect(downloadVersion(prisma, finance, contract.id)).rejects.toThrow(/not found/);
   });
 
@@ -275,7 +277,11 @@ describe("HR records", () => {
 
   it("every role without HR permission is refused in the service itself", async () => {
     const employee = await createEmployee(prisma, hr, { fullName: "Jane" });
-    for (const actor of [founder, marketer, member, finance]) {
+    // A director may read HR records, but not sensitive details and not change anything.
+    await expect(listEmployees(prisma, founder)).resolves.toHaveLength(1);
+    await expect(readSensitive(prisma, founder, employee.id)).rejects.toThrow(/permission/);
+    await expect(createEmployee(prisma, founder, { fullName: "X" })).rejects.toThrow(/permission/);
+    for (const actor of [marketer, member, finance]) {
       await expect(listEmployees(prisma, actor), actor.email).rejects.toThrow(/permission/);
       await expect(getEmployee(prisma, actor, employee.id), actor.email).rejects.toThrow(/permission/);
       await expect(readSensitive(prisma, actor, employee.id), actor.email).rejects.toThrow(/permission/);
@@ -289,7 +295,8 @@ describe("HR records", () => {
   it("no role but HR and Super Admin holds any HR permission", () => {
     for (const [role, permissions] of Object.entries(ROLE_PERMISSIONS)) {
       if (role === "HR" || role === "SUPER_ADMIN") continue;
-      expect(permissions.filter((p) => p.startsWith("hr.")), role).toEqual([]);
+      // Directors may read HR records, and nothing more.
+      expect(permissions.filter((p) => p.startsWith("hr.")), role).toEqual(role === "FOUNDER_DIRECTOR" ? ["hr.read"] : []);
     }
     expect(ROLE_PERMISSIONS.AI_SERVICE).toEqual([]);
   });

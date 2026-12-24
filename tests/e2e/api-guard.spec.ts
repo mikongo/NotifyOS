@@ -22,7 +22,7 @@ test("the route list was discovered", () => expect(routes.length).toBeGreaterTha
 
 for (const { method, url } of routes) {
   test(`${method} ${url} refuses anonymous callers`, async ({ request }) => {
-    const response = await request.fetch(url, { method, data: method === "GET" ? undefined : {}, headers: { Origin: "http://localhost:3100" } });
+    const response = await request.fetch(url, { method, data: method === "GET" ? undefined : {}, headers: { Origin: "http://localhost:3101" } });
     expect(response.status()).toBe(401);
   });
 }
@@ -36,7 +36,7 @@ test("cross-site writes are refused before anything else happens", async ({ requ
 });
 
 test("public routes validate their input and do not leak internals", async ({ request }) => {
-  const bad = await request.post("/api/v1/invitations/accept", { data: { token: "short" }, headers: { Origin: "http://localhost:3100" } });
+  const bad = await request.post("/api/v1/invitations/accept", { data: { token: "short" }, headers: { Origin: "http://localhost:3101" } });
   expect(bad.status()).toBe(422);
   const health = await request.get("/api/v1/health");
   expect(await health.json()).toEqual({ data: { status: "ok" } });

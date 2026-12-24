@@ -5,7 +5,7 @@ export const PERMISSIONS = [
   "sales.read", "sales.write",
   "finance.read", "finance.write", "finance.approve",
   "projects.read", "projects.write",
-  "marketing.read", "marketing.write",
+  "marketing.read", "marketing.write", "marketing.approve",
   "partnerships.read", "partnerships.write",
   "hr.read", "hr.write", "hr.sensitive",
   "documents.read", "documents.write", "documents.approve",
@@ -24,17 +24,24 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 export const ROLES = [
   "SUPER_ADMIN", "FOUNDER_DIRECTOR", "BUSINESS_DEVELOPMENT", "FINANCE",
-  "PROJECT_MANAGER", "MARKETING", "HR", "TEAM_MEMBER", "AI_SERVICE",
+  "PROJECT_MANAGER", "MARKETING", "MARKETING_LEAD", "HR", "TEAM_MEMBER", "AI_SERVICE",
 ] as const;
 
-/** SUPER_ADMIN holds "*". HR data is granted only to HR; founders must be given it explicitly. */
+/** The system pages: only Super Admins open these. */
+const SYSTEM_PERMISSIONS: readonly string[] = ["users.manage", "integrations.manage", "workflows.manage", "audit.read", "settings.manage"];
+
+/**
+ * SUPER_ADMIN holds "*". Directors see every business page, and HR records read-only. Everyone else gets their own
+ * department. The company-wide Executive Dashboard is for directors.
+ */
 export const ROLE_PERMISSIONS: Record<(typeof ROLES)[number], readonly (Permission | "*")[]> = {
   SUPER_ADMIN: ["*"],
-  FOUNDER_DIRECTOR: PERMISSIONS.filter((p) => !p.startsWith("hr.")),
-  BUSINESS_DEVELOPMENT: ["dashboard.read", "crm.read", "crm.write", "sales.read", "sales.write", "partnerships.read", "partnerships.write", "documents.read", "tasks.read", "tasks.write", "agents.use"],
-  FINANCE: ["dashboard.read", "finance.read", "finance.write", "finance.approve", "crm.read", "sales.read", "projects.read", "documents.read", "tasks.read", "tasks.write", "agents.use", "approvals.decide"],
-  PROJECT_MANAGER: ["dashboard.read", "projects.read", "projects.write", "crm.read", "documents.read", "documents.write", "tasks.read", "tasks.write", "agents.use"],
-  MARKETING: ["dashboard.read", "marketing.read", "marketing.write", "crm.read", "documents.read", "documents.write", "tasks.read", "tasks.write", "agents.use"],
+  FOUNDER_DIRECTOR: PERMISSIONS.filter((p) => !SYSTEM_PERMISSIONS.includes(p) && (!p.startsWith("hr.") || p === "hr.read")),
+  BUSINESS_DEVELOPMENT: ["crm.read", "crm.write", "sales.read", "sales.write", "partnerships.read", "partnerships.write", "documents.read", "tasks.read", "tasks.write", "agents.use"],
+  FINANCE: ["finance.read", "finance.write", "finance.approve", "crm.read", "sales.read", "projects.read", "documents.read", "tasks.read", "tasks.write", "agents.use", "approvals.decide"],
+  PROJECT_MANAGER: ["projects.read", "projects.write", "crm.read", "documents.read", "documents.write", "tasks.read", "tasks.write", "agents.use"],
+  MARKETING: ["marketing.read", "marketing.write", "crm.read", "sales.read", "documents.read", "documents.write", "tasks.read", "tasks.write", "agents.use"],
+  MARKETING_LEAD: ["marketing.read", "marketing.write", "marketing.approve", "crm.read", "sales.read", "agents.use"],
   HR: ["hr.read", "hr.write", "hr.sensitive", "documents.read", "tasks.read", "tasks.write"],
   TEAM_MEMBER: ["projects.read", "documents.read", "tasks.read", "tasks.write"],
   AI_SERVICE: [],

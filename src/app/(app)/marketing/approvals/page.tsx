@@ -13,7 +13,7 @@ export default async function MarketingApprovalsPage() {
   return (
     <div className="space-y-3">
       <h1 className="sr-only">Marketing approvals</h1>
-      <p className="text-sm text-muted-foreground">Decisions made here are kept in the audit log. Content publishing does not yet require approval.</p>
+      <p className="text-sm text-muted-foreground">Decisions made here are kept in the audit log. Only someone who approves marketing content can mark it Published.</p>
       {!canDecide && <p className="rounded-xl border bg-card p-5 text-sm">Your role cannot see the approval queue.</p>}
       {canDecide && items.length === 0 && <p className="rounded-xl border bg-card p-5 text-sm">No marketing items are waiting for approval.</p>}
       {items.map((item) => (

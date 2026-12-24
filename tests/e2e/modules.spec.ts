@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { makeDocx, makePdf } from "../support/files";
 import { E2E_PASSWORD } from "./global-setup";
 
-const BASE = "http://localhost:3100";
+const BASE = "http://localhost:3101";
 const ADMIN = "shell-admin@notify.test";
 const PM = "shell-pm@notify.test";
 const MARKETER = "shell-marketing@notify.test";
@@ -18,7 +18,7 @@ async function login(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /^Welcome(?! back)/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
 }
 
 async function session(browser: Browser, email: string) {
@@ -339,7 +339,7 @@ test.describe.serial("documents", () => {
     await dialog(marketer.page).getByLabel("File").setInputFiles({ name: "plan.txt", mimeType: "text/plain", buffer: Buffer.from("Confidential zebra strategy") });
     await dialog(marketer.page).getByLabel("Title").fill("Secret plan");
     await dialog(marketer.page).getByLabel("Only chosen roles").check();
-    await dialog(marketer.page).getByLabel("MARKETING").check();
+    await dialog(marketer.page).getByLabel("MARKETING", { exact: true }).check();
     await dialog(marketer.page).getByRole("button", { name: "Upload" }).click();
     await marketer.page.getByTestId("document-Secret plan").getByRole("link").click();
     await expect(marketer.page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);

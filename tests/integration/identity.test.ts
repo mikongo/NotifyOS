@@ -154,7 +154,12 @@ describe("Google sign-in is invitation-only", () => {
 
 describe("admin rules", () => {
   it("non-Super-Admins cannot grant admin roles, change admins, or edit themselves", async () => {
-    const founder = await actorFor((await makeUser(prisma, "founder@example.test", ["FOUNDER_DIRECTOR"])).id);
+    const founderUser = await makeUser(prisma, "founder@example.test", ["FOUNDER_DIRECTOR"]);
+    // Directors do not manage users by default. This one has been given that on top, and still cannot widen their reach.
+    const permission = await prisma.permission.findUniqueOrThrow({ where: { key: "users.manage" } });
+    const manager = await prisma.role.create({ data: { name: "USER_MANAGER", permissions: { create: { permissionId: permission.id } } } });
+    await prisma.userRole.create({ data: { userId: founderUser.id, roleId: manager.id } });
+    const founder = await actorFor(founderUser.id);
     const superAdmin = await makeUser(prisma, "root@example.test", ["SUPER_ADMIN"], { passwordHash: await hashPassword(PASSWORD) });
     const staff = await makeUser(prisma, "staff@example.test", ["TEAM_MEMBER"]);
 
@@ -238,7 +243,7 @@ describe("database safety", () => {
 
   it("the seed is idempotent and grants the expected roles", async () => {
     const roles = await prisma.role.findMany({ include: { permissions: { include: { permission: true } } } });
-    expect(roles.length).toBe(9);
+    expect(roles.length).toBe(10);
     expect(roles.find((r) => r.name === "SUPER_ADMIN")?.permissions.map((p) => p.permission.key)).toEqual(["*"]);
     expect(roles.find((r) => r.name === "TEAM_MEMBER")?.permissions.length).toBeGreaterThan(0);
   });

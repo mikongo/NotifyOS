@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, Bot, Briefcase, Building2, ClipboardList, FileText, FolderKanban, Handshake, Home, KeyRound, LayoutDashboard, Megaphone, Palette,
+  BadgeCheck, Bot, Briefcase, Building2, ClipboardList, FileText, FolderKanban, Handshake, KeyRound, LayoutDashboard, Megaphone, Palette,
   Plug, ScrollText, Settings, UsersRound, Wallet, Workflow, type LucideIcon,
 } from "lucide-react";
 import { hasPermission, type AuthUser } from "@services/rbac";
@@ -24,8 +24,6 @@ export type NavItem = {
 export const NAV_GROUPS = ["Overview", "Business", "Organisation", "System"] as const;
 
 export const NAV_ITEMS: NavItem[] = [
-  { key: "home", label: "Home", href: "/", icon: Home, group: "Overview", permission: "authenticated", phase: 2, built: true,
-    description: "Your starting point and the modules your role can open.", planned: [] },
   { key: "dashboard", label: "Executive Dashboard", href: "/dashboard", icon: LayoutDashboard, group: "Overview", permission: "dashboard.read", phase: 6, built: true,
     description: "Company performance at a glance, with every financial figure computed from posted journals.", planned: [] },
   { key: "ai", label: "Sekani", href: "/ai", icon: Bot, group: "Overview", permission: "agents.use", phase: 7, built: true,
@@ -72,6 +70,15 @@ export function visibleNavKeys(user: AuthUser): string[] {
   return NAV_ITEMS.filter((item) => item.permission === "authenticated" || hasPermission(user, item.permission)).map((item) => item.key);
 }
 
+/** Where someone starts, their own department before the shared pages. */
+const LANDING_ORDER = ["dashboard", "finance", "marketing", "projects", "people", "sales", "crm", "partnerships", "documents", "tasks", "ai", "approvals"];
+
+export function landingPath(user: AuthUser): string | null {
+  const keys = visibleNavKeys(user);
+  const key = LANDING_ORDER.find((candidate) => keys.includes(candidate)) ?? keys[0];
+  return NAV_ITEMS.find((item) => item.key === key)?.href ?? null;
+}
+
 export function findNavItem(href: string) {
   return NAV_ITEMS.find((item) => item.href === href);
 }
@@ -80,5 +87,5 @@ export function findNavItem(href: string) {
 export function activeNavItem(pathname: string) {
   return [...NAV_ITEMS]
     .sort((a, b) => b.href.length - a.href.length)
-    .find((item) => item.href === pathname || (item.href !== "/" && pathname.startsWith(`${item.href}/`)));
+    .find((item) => item.href === pathname || pathname.startsWith(`${item.href}/`));
 }

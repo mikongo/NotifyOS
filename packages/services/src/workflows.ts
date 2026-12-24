@@ -24,6 +24,9 @@ const DAY = 86400000;
 const DEFAULT_TIMEOUT_MS = 60000;
 const date = (value: Date) => value.toISOString().slice(0, 10);
 
+/** Who gets the weekly report: anyone who runs a part of the business. Its contents still follow each person's access. */
+const REPORT_PERMISSIONS = ["dashboard.read", "finance.read", "sales.read", "marketing.read", "projects.write"] as const;
+
 export async function usersWithPermission(tx: Tx | PrismaClient, permission: string) {
   const users = await tx.user.findMany({
     where: { status: "ACTIVE", roles: { some: { role: { permissions: { some: { permission: { key: { in: ["*", permission] } } } } } } } },
@@ -112,13 +115,13 @@ export const WORKFLOW_HANDLERS: Record<string, WorkflowHandler> = {
     prepare: async (db, payload: { userId: string }) => {
       const record = await db.user.findUnique({ where: { id: payload.userId }, select: { sessionVersion: true } });
       const user = record && await loadSessionUser(db, payload.userId, record.sessionVersion);
-      if (!user || !hasPermission(user, "dashboard.read")) return null;
+      if (!user || !REPORT_PERMISSIONS.some((permission) => hasPermission(user, permission))) return null;
       return { body: weeklyBody(await executiveDashboard(db, user, { period: "month" })), commentary: await briefing(db, user) };
     },
     async run(tx, payload: { userId: string }, prepared) {
       const report = prepared as { body: string; commentary: { text: string | null; note: string | null } } | null;
-      if (!report) return { skipped: "This person no longer has dashboard access" };
-      await notify(tx, { userId: payload.userId, title: "Weekly executive report", body: [report.body, report.commentary.text].filter(Boolean).join("\n\n"), href: "/dashboard" });
+      if (!report) return { skipped: "This person no longer gets this report" };
+      await notify(tx, { userId: payload.userId, title: "Weekly executive report", body: [report.body, report.commentary.text].filter(Boolean).join("\n\n"), href: "/" });
       return { commentary: Boolean(report.commentary.text), note: report.commentary.note };
     },
   },
@@ -177,7 +180,7 @@ export async function runDailyScan(db: PrismaClient, now = new Date()) {
 }
 
 export async function emitWeeklyReports(db: PrismaClient, now = new Date()) {
-  const recipients = await usersWithPermission(db, "dashboard.read");
+  const recipients = [...new Set((await Promise.all(REPORT_PERMISSIONS.map((permission) => usersWithPermission(db, permission)))).flat())];
   for (const userId of recipients) await emitWorkflow(db, { type: "weekly_report", key: `weekly_report:${isoWeek(now)}:${userId}`, payload: { userId } });
   return { recipients: recipients.length };
 }

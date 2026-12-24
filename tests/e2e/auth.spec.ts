@@ -64,7 +64,7 @@ test.describe.serial("invitation-only sign-in", () => {
 
   test("a password can never reach the URL, even if the form submits before the page is ready", async ({ browser }) => {
     // With scripts off, the page never hydrates: this is what a slow device sees before React loads.
-    const context = await browser.newContext({ baseURL: "http://localhost:3100", javaScriptEnabled: false });
+    const context = await browser.newContext({ baseURL: "http://localhost:3101", javaScriptEnabled: false });
     const page = await context.newPage();
     await page.goto("/login");
     await expect(page.locator("form")).toHaveAttribute("method", "post");
@@ -80,7 +80,7 @@ test.describe.serial("invitation-only sign-in", () => {
 
   test("Super Admin signs in and invites a team member", async ({ page }) => {
     await login(page, ROOT.email, ROOT.password);
-    await expect(page.getByRole("heading", { name: "Welcome, Root Admin" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
     await page.locator('[data-sidebar="sidebar"]').getByRole("link", { name: "Users" }).click();
     await page.getByLabel("Email").fill(STAFF.email);
     // A click before the page has hydrated does nothing, so retry until it takes effect.
@@ -101,7 +101,7 @@ test.describe.serial("invitation-only sign-in", () => {
     await expect(page).toHaveURL(/\/login\?setup=1/);
 
     await login(page, STAFF.email, STAFF.password);
-    await expect(page.getByText("Signed in with: TEAM_MEMBER")).toBeVisible();
+    await expect(page).toHaveURL(/\/projects$/); // a Team Member starts on their own page
     await expect(page.getByRole("link", { name: "Users" })).toHaveCount(0);
 
     await page.goto("/admin/users");
@@ -117,12 +117,12 @@ test.describe.serial("invitation-only sign-in", () => {
     const staffContext = await browser.newContext();
     const staffPage = await staffContext.newPage();
     await login(staffPage, STAFF.email, STAFF.password);
-    await expect(staffPage.getByText("Signed in with: TEAM_MEMBER")).toBeVisible();
+    await expect(staffPage).toHaveURL(/\/projects$/); // a Team Member starts on their own page
 
     const adminContext = await browser.newContext();
     const adminPage = await adminContext.newPage();
     await login(adminPage, ROOT.email, ROOT.password);
-    await expect(adminPage.getByRole("heading", { name: /^Welcome(?! back)/ })).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: "User menu" })).toBeVisible();
     await adminPage.goto("/admin/users");
     const row = adminPage.getByTestId(`user-${STAFF.email}`);
     await row.getByRole("button", { name: "Suspend" }).click();
@@ -148,7 +148,7 @@ test.describe.serial("invitation-only sign-in", () => {
 
   test("MFA enrolment protects the next sign-in", async ({ page }) => {
     await login(page, STAFF.email, STAFF.password);
-    await expect(page.getByRole("heading", { name: /^Welcome(?! back)/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
     await page.goto("/account");
     await page.getByRole("button", { name: "Set up authenticator app" }).click();
     const secret = (await page.getByTestId("mfa-secret").textContent()) ?? "";
@@ -165,6 +165,6 @@ test.describe.serial("invitation-only sign-in", () => {
     await expect(code).toBeVisible();
     await code.fill(await generate({ secret }));
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByRole("heading", { name: /^Welcome(?! back)/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
   });
 });
