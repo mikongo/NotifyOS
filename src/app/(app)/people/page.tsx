@@ -1,40 +1,42 @@
-import Link from "next/link";
-import { listEmployees } from "@services/people";
+import { peopleOverview } from "@services/people";
 import { activeUserOptions } from "@services/projects";
 import { hasPermission } from "@services/rbac";
-import { EmptyRow } from "@/components/list-controls";
-import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDate, titleCase } from "@/lib/format";
+import { Panel } from "@/components/landing/cards";
+import { ChartPanel, LandingLine, MINT, RingPanel, Row, TopCards } from "@/components/landing/landing";
+import { ShortList } from "@/components/landing/list-card";
+import { formatDate } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { NewEmployee } from "./people-forms";
 
-export default async function EmployeesPage() {
+export default async function PeopleOverviewPage() {
   const user = await requireUser("hr.read");
   const canWrite = hasPermission(user, "hr.write");
-  const [employees, users] = await Promise.all([listEmployees(db, user), canWrite ? activeUserOptions(db) : []]);
+  const [data, users] = await Promise.all([peopleOverview(db, user), canWrite ? activeUserOptions(db) : []]);
+
   return (
-    <>
-      {canWrite && <div className="mb-4 flex justify-end"><NewEmployee users={users.map((u) => ({ value: u.id, label: u.name ?? u.email }))} /></div>}
-      <div className="overflow-x-auto rounded-lg border bg-card">
-        <Table>
-          <TableHeader><TableRow><TableHead>Number</TableHead><TableHead>Name</TableHead><TableHead>Job title</TableHead><TableHead>Department</TableHead><TableHead>Started</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-          <TableBody>
-            {employees.map((employee) => (
-              <TableRow key={employee.id} data-testid={`employee-${employee.fullName}`}>
-                <TableCell className="whitespace-nowrap">{employee.employeeNumber}</TableCell>
-                <TableCell><Link href={`/people/${employee.id}`} className="font-medium underline-offset-2 hover:underline">{employee.fullName}</Link></TableCell>
-                <TableCell>{employee.jobTitle}</TableCell>
-                <TableCell>{employee.department}</TableCell>
-                <TableCell className="whitespace-nowrap">{formatDate(employee.startDate)}</TableCell>
-                <TableCell><Badge variant="outline">{titleCase(employee.status)}</Badge></TableCell>
-              </TableRow>
-            ))}
-            {employees.length === 0 && <EmptyRow colSpan={6}>No employees yet.</EmptyRow>}
-          </TableBody>
-        </Table>
-      </div>
-    </>
+    <div className="space-y-[14px]">
+      <LandingLine line={data.awayToday === 0 ? "Nobody is on leave today." : `${data.awayToday} ${data.awayToday === 1 ? "person is" : "people are"} on leave today.`}>
+        {canWrite && <NewEmployee users={users.map((u) => ({ value: u.id, label: u.name ?? u.email }))} />}
+      </LandingLine>
+      <TopCards cards={[
+        { label: "Team", value: data.team, note: "people", href: "/people/employees" },
+        { label: "Away today", value: data.awayToday, note: "on approved leave", href: "/people/leave" },
+        { label: "Open requests", value: data.requests.length, note: "leave waiting", href: "/people/leave" },
+        { label: "Joined this quarter", value: data.joinedThisQuarter, note: "new people", href: "/people/employees" },
+      ]} />
+      <Row>
+        <ChartPanel title="Team size by quarter" rows={data.byQuarter.map((q) => ({ label: q.label, value: q.count }))} />
+        <Panel title="Recent joiners" className={MINT}>
+          <ShortList empty="No employees yet." rows={data.joiners.map((row) => ({ key: row.id, title: row.name, end: formatDate(row.date), href: `/people/${row.id}` }))} />
+        </Panel>
+      </Row>
+      <Row>
+        <Panel title="Coming up" className="lg:col-span-2">
+          <ShortList empty="No approved leave is coming up." rows={data.upcoming.map((row) => ({ key: row.id, mark: true, title: row.name, note: "On leave", end: `${formatDate(row.from)} to ${formatDate(row.to)}`, href: `/people/${row.employeeId}` }))} />
+        </Panel>
+        <RingPanel title="People by team" total={String(data.team)} caption="people" empty="No employees yet." rows={data.departments.map((row) => ({ label: row.label, value: row.count }))} />
+      </Row>
+    </div>
   );
 }

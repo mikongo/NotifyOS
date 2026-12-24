@@ -52,7 +52,7 @@ test("a level 2 action runs for the person, and shows what happened", async ({ p
   const title = `Agent task ${Date.now()}`;
   const chat = await ask(page, "crm", `Please make a task called ${title}`);
   await expect(chat.getByTestId("tool-call").filter({ hasText: "create task" })).toHaveAttribute("data-status", "EXECUTED");
-  await page.goto("/tasks");
+  await page.goto("/tasks/my");
   await expect(page.getByText(title).first()).toBeVisible();
 });
 
@@ -141,7 +141,7 @@ test("someone with agents but not management cannot edit agents or see everyone'
 test.describe("voice, with a fake microphone", () => {
   test("the mic is on every page, shows its states, and a spoken change waits for a press", async ({ page }) => {
     await login(page, SALES);
-    await page.goto("/crm");
+    await page.goto("/crm/organisations");
     await page.getByTestId("voice-toggle").click();
     const panel = page.getByTestId("voice-panel");
     await expect(panel.getByTestId("voice-status")).toContainText("Press the microphone");
@@ -171,7 +171,7 @@ test.describe("voice, with a fake microphone", () => {
         return stream;
       };
     });
-    await page.goto("/crm");
+    await page.goto("/crm/organisations");
     await page.getByTestId("voice-toggle").click();
     const panel = page.getByTestId("voice-panel");
     await panel.getByRole("button", { name: "Start talking" }).click();
@@ -190,7 +190,7 @@ test("a blocked microphone explains itself, and typing still works", async ({ pa
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("Denied", "NotAllowedError"); };
   });
-  await page.goto("/crm");
+  await page.goto("/crm/organisations");
   await page.getByTestId("voice-toggle").click();
   const panel = page.getByTestId("voice-panel");
   await panel.getByRole("button", { name: "Start talking" }).click();

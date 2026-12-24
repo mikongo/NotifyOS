@@ -61,7 +61,7 @@ export const WORKFLOW_HANDLERS: Record<string, WorkflowHandler> = {
       if (!opportunity || opportunity.stage !== "WON") return { skipped: "Deal is no longer won" };
       const owner = opportunity.project?.ownerId ?? opportunity.ownerId;
       const task = opportunity.project ? await tx.task.create({ data: { title: `Kick off ${opportunity.project.name}`, projectId: opportunity.project.id, assigneeId: owner, dueDate: new Date(now.getTime() + 3 * DAY), priority: "HIGH" } }) : null;
-      const notified = await notifyAll(tx, [owner, ...await usersWithPermission(tx, "finance.approve")], { title: "Deal won", body: `${opportunity.title} is won.${opportunity.invoice ? ` Invoice ${opportunity.invoice.number} is waiting for approval.` : ""}`, href: opportunity.project ? `/projects/${opportunity.project.id}` : "/sales" });
+      const notified = await notifyAll(tx, [owner, ...await usersWithPermission(tx, "finance.approve")], { title: "Deal won", body: `${opportunity.title} is won.${opportunity.invoice ? ` Invoice ${opportunity.invoice.number} is waiting for approval.` : ""}`, href: opportunity.project ? `/projects/${opportunity.project.id}` : "/sales/pipeline" });
       return { taskId: task?.id ?? null, notified };
     },
   },

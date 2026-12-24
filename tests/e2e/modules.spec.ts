@@ -110,7 +110,7 @@ test.describe.serial("projects", () => {
 
   test("tasks and the calendar show the person's own work", async ({ browser }) => {
     const { page, context } = await session(browser, MEMBER);
-    await page.goto("/tasks");
+    await page.goto("/tasks/my");
     await page.getByRole("button", { name: "New task" }).click();
     await dialog(page).getByLabel("Title").fill("Submit timesheet");
     await dialog(page).getByLabel("Assigned to").selectOption({ label: MEMBER });
@@ -200,7 +200,7 @@ test.describe.serial("people", () => {
 
   test("HR records stay out of everyone else's reach", async ({ browser }) => {
     const { page, context } = await session(browser, HR);
-    await page.goto("/people");
+    await page.goto("/people/employees");
     await page.getByRole("button", { name: "New employee" }).click();
     await dialog(page).getByLabel("Full name").fill("Wanjiku Kamau");
     await dialog(page).getByLabel("Job title").fill("Engineer");
@@ -227,7 +227,7 @@ test.describe.serial("people", () => {
       const other = await session(browser, email);
       await other.page.goto(employeeUrl);
       await expect(other.page, email).toHaveURL(/\/forbidden/);
-      await other.page.goto("/people");
+      await other.page.goto("/people/employees");
       await expect(other.page, email).toHaveURL(/\/forbidden/);
       for (const url of [`/api/v1/employees/${id}`, `/api/v1/employees/${id}/sensitive`, "/api/v1/employees", "/api/v1/leave"]) {
         expect((await other.page.request.get(url)).status(), `${email} ${url}`).toBe(403);
@@ -367,7 +367,7 @@ test.describe.serial("documents", () => {
 
   test("an HR document stays with HR and cannot be approved for AI", async ({ browser }) => {
     const hr = await session(browser, HR);
-    await hr.page.goto("/people");
+    await hr.page.goto("/people/employees");
     await hr.page.getByRole("link", { name: "Wanjiku Kamau" }).click();
     await hr.page.getByRole("button", { name: "Upload HR document" }).click();
     await dialog(hr.page).getByLabel("File").setInputFiles({ name: "contract.txt", mimeType: "text/plain", buffer: Buffer.from("Employment contract walrus clause") });

@@ -98,7 +98,7 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
           <ul className="divide-y" data-testid="attention">
             {attention.approvals !== null && <Attention label="Approvals waiting" count={attention.approvals} href="/approvals" testId="attention-approvals" />}
             {attention.invoicesAwaiting !== null && attention.approvals === null && <Attention label="Invoices awaiting approval" count={attention.invoicesAwaiting} href="/finance/invoices" testId="attention-invoices" />}
-            {attention.myTasks !== null && <Attention label="My open tasks" count={attention.myTasks} href="/tasks" testId="attention-tasks" />}
+            {attention.myTasks !== null && <Attention label="My open tasks" count={attention.myTasks} href="/tasks/my" testId="attention-tasks" />}
             {projects && <Attention label="Overdue project tasks" count={projects.overdueTasks} href="/projects" testId="attention-overdue-tasks" />}
             {projects && <Attention label="Overdue milestones" count={projects.overdueMilestones} href="/projects" testId="attention-overdue-milestones" />}
             {attention.partnerFollowUps !== null && <Attention label="Overdue partner follow-ups" count={attention.partnerFollowUps} href="/partnerships" testId="attention-partners" />}
