@@ -5,6 +5,9 @@
 @import "./chart-theme.css";
 @import "./sekani-welcome.css";
 
+/* The sign-in photo layout, for any screen on its side. Upright screens get the phone layout. */
+@custom-variant wide (@media (min-width: 700px) and (orientation: landscape));
+
 @theme inline {
   --font-heading: var(--font-outfit);
   --font-sans: var(--font-sans);
@@ -56,6 +59,12 @@
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --radius-panel: var(--radius-panel);
+  --radius-auth-card: var(--radius-auth-card);
+  --radius-auth-control: var(--radius-auth-control);
+  --color-auth-background: var(--auth-background);
+  --color-auth-field: var(--auth-field);
+  --color-auth-field-border: var(--auth-field-border);
+  --shadow-auth: var(--auth-shadow);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -174,6 +183,11 @@
     }
   }
 }
+
+/* Sign-in card: scaled down where the screen is short or narrow, so nothing scrolls and no face is covered. */
+@media (max-height: 740px) { .auth-card { zoom: 0.85; } }
+@media (orientation: landscape) and (max-aspect-ratio: 29/20), (orientation: landscape) and (max-width: 1100px) { .auth-card { zoom: 0.8; } }
+@media (orientation: landscape) and (max-height: 520px) { .auth-card { zoom: 0.7; } }
 
 /* Room for the Sekani panel on wide screens, and a clean sheet when printing. */
 @media (min-width: 80rem) {

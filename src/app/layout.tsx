@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Geist, Outfit } from "next/font/google";
+import { IdleScreen } from "@/components/idle-screen";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${geist.variable} ${outfit.variable}`}>
       <body className="min-h-screen font-sans antialiased">
         <TooltipProvider>{children}</TooltipProvider>
+        <IdleScreen />
       </body>
     </html>
   );

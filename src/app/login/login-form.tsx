@@ -2,14 +2,14 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
-import { Alert, Field } from "@/components/forms";
-import { Button } from "@/components/ui/button";
+import { AuthButton, AuthField } from "@/components/auth/auth-fields";
+import { Alert } from "@/components/forms";
 
 const MESSAGES: Record<string, string> = {
-  invalid: "That email or password is not correct.",
+  invalid: "Email or password is wrong.",
   mfa_invalid: "That authenticator code is not correct.",
   rate_limited: "Too many attempts. Wait 15 minutes and try again.",
-  not_configured: "Sign-in is unavailable because the server is missing ENCRYPTION_KEY. Contact an administrator.",
+  not_configured: "Sign-in is unavailable. Contact an administrator.",
   NotInvited: "This Google account has not been invited to Notify OS.",
   AccessDenied: "This account has not been invited to Notify OS.",
 };
@@ -43,21 +43,22 @@ export function LoginForm({ googleEnabled, initialError, justSetUp }: { googleEn
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {justSetUp && <Alert tone="info">Your password is set. You can sign in now.</Alert>}
-      {error && <Alert>{error}</Alert>}
       {/* POST, so that even a native submit could never put a password in the URL or server logs. */}
       <form method="post" onSubmit={submit} className="space-y-3">
-        <Field label="Email" name="email" type="email" autoComplete="username" required />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" required />
-        {needsCode && <Field label="Authenticator code" name="totp" inputMode="numeric" autoComplete="one-time-code" autoFocus required />}
-        <Button type="submit" disabled={busy || !ready} className="w-full">{busy ? "Signing in..." : "Sign in"}</Button>
+        <AuthField label="Email" name="email" type="email" autoComplete="email" required />
+        <AuthField label="Password" name="password" type="password" autoComplete="current-password" required />
+        {needsCode && <AuthField label="Authenticator code" name="totp" inputMode="numeric" autoComplete="one-time-code" autoFocus required />}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <AuthButton type="submit" className="mt-2" disabled={busy || !ready}>{busy ? "Signing in…" : "Sign in"}</AuthButton>
       </form>
-      <Button variant="outline" className="w-full" disabled={!googleEnabled} onClick={() => { sessionStorage.setItem("sekani-welcome", "pending"); void signIn("google", { redirectTo: "/" }); }}>
-        Continue with Google
-      </Button>
-      {!googleEnabled && <p className="text-xs text-muted-foreground">Google sign-in is off because GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set.</p>}
-      <p className="text-xs text-muted-foreground">Access is by invitation only.</p>
+      {googleEnabled && (
+        <AuthButton variant="plain" onClick={() => { sessionStorage.setItem("sekani-welcome", "pending"); void signIn("google", { redirectTo: "/" }); }}>
+          Continue with Google
+        </AuthButton>
+      )}
+      {error && <p className="text-center text-xs text-muted-foreground">Access is by invitation only.</p>}
     </div>
   );
 }

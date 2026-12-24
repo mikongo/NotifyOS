@@ -9,6 +9,7 @@ import { Alert } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/client/api";
+import { holdIdle } from "@/lib/client/busy";
 
 type Phase = "idle" | "requesting" | "listening" | "transcribing" | "thinking" | "speaking";
 
@@ -75,6 +76,8 @@ export function VoiceAssistant({ agentKey = "operations" }: { agentKey?: string 
     };
   }, []);
   useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+  // The idle screen never covers a voice conversation.
+  useEffect(() => (phase === "idle" ? undefined : holdIdle()), [phase]);
 
   async function ask(text: string, source: "VOICE" | "CHAT") {
     setPhase("thinking");

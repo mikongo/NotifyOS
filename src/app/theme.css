@@ -40,6 +40,14 @@
   --waiting: #fde9b8;
   --waiting-foreground: #6b3f00;
 
+  /* Sign-in pages */
+  --auth-background: #dceae9;
+  --auth-field: #f5f8f7;
+  --auth-field-border: #7c9693;
+  --auth-shadow: 0 24px 60px rgba(17, 51, 55, 0.22);
+  --radius-auth-card: 28px;
+  --radius-auth-control: 16px;
+
   /* The four top cards, always used in this order */
   --tone-1: #113337;
   --tone-1-dot: #1f5157;
