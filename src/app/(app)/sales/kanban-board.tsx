@@ -73,7 +73,7 @@ export function KanbanBoard({ deals, totals, canWrite }: { deals: Deal[]; totals
               onDragOver={canWrite ? (event) => { event.preventDefault(); setOverStage(stage); } : undefined}
               onDragLeave={canWrite ? () => setOverStage(null) : undefined}
               onDrop={canWrite ? (event) => { event.preventDefault(); drop(stage, event.dataTransfer.getData("text/plain")); } : undefined}
-              className={cn("flex w-[82vw] max-w-72 shrink-0 snap-start flex-col rounded-lg sm:w-60 border bg-muted/50 p-2 xl:w-auto xl:min-w-40 xl:flex-1 xl:shrink", overStage === stage && "border-ring bg-accent/40")}
+              className={cn("flex w-[82vw] max-w-72 shrink-0 snap-start flex-col rounded-lg sm:w-60 border bg-muted/50 p-2 xl:w-auto xl:min-w-36 xl:flex-1 xl:shrink", overStage === stage && "border-ring bg-accent/40")}
             >
               <div className="mb-2 px-1">
                 <h2 className="flex items-center justify-between text-sm font-semibold">{titleCase(stage)} <span className="text-xs font-normal text-muted-foreground">{cards.length}</span></h2>
