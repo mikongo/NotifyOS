@@ -50,3 +50,39 @@
   --sidebar-border: #23474b;
   --sidebar-ring: #ffffff;
 }
+
+/*
+ * Marketing brand. Scoped to pages that carry data-brand="marketing", and set on body so dialogs match too.
+ */
+body:has([data-brand="marketing"]) {
+  --background: #f5f8f7;
+  --foreground: #0e1b1d;
+  --card: #ffffff;
+  --card-foreground: #0e1b1d;
+  --popover-foreground: #0e1b1d;
+  --primary: #113337;
+  --primary-foreground: #ffffff;
+  --muted: #eaf0ef;
+  --muted-foreground: #4d6062;
+  --accent: #daf5f6;
+  --accent-foreground: #0e1b1d;
+  --border: #dce6e4;
+  --input: #cbd9d6;
+  --ring: #0a776d;
+  --link: #0a776d;
+  --highlight: #daf5f6;
+  --waiting: #fde9b8;
+  --waiting-foreground: #6b3f00;
+  --kpi-views: #113337;
+  --kpi-views-dot: #1f5157;
+  --kpi-views-text: #ffffff;
+  --kpi-engagement: #0a776d;
+  --kpi-engagement-dot: #1c9a8d;
+  --kpi-engagement-text: #ffffff;
+  --kpi-followers: #bfeae3;
+  --kpi-followers-dot: #8fddd3;
+  --kpi-followers-text: #0e1b1d;
+  --kpi-leads: #ffe3a3;
+  --kpi-leads-dot: #ffcb52;
+  --kpi-leads-text: #0e1b1d;
+}

@@ -7,3 +7,20 @@
   --series-1: #2a78d6;
   --series-2: #eb6834;
 }
+
+/* Marketing charts. A colour keeps one meaning everywhere. */
+:root {
+  --channel-instagram: #0c9185;
+  --channel-linkedin: #d99a00;
+  --channel-email: #17636b;
+  --channel-other: #8a9a9c;
+  --format-cartoon: #113337;
+  --format-carousel: #3f7f85;
+  --format-clip: #8dbdbf;
+  --format-blog: #cfe0df;
+  --heat-1: #e9f6f4;
+  --heat-2: #c4e8e3;
+  --heat-3: #8fd3cb;
+  --heat-4: #45aea3;
+  --heat-5: #0a776d;
+}

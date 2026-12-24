@@ -1,15 +1,24 @@
+import { Outfit } from "next/font/google";
 import type { ReactNode } from "react";
-import { PageHeader } from "@/components/forms";
-import { SectionNav } from "@/components/section-nav";
+import { listApprovals } from "@services/approvals";
+import { listCampaigns } from "@services/marketing";
+import { hasPermission } from "@services/rbac";
+import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
+import { SekaniPanel } from "./_components/sekani-panel";
+import { MarketingTabs } from "./_components/tabs";
+import { currentCampaign, isMarketingApproval } from "./_data/summary";
+
+const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
 
 export default async function MarketingLayout({ children }: { children: ReactNode }) {
-  await requireUser("marketing.read");
+  const user = await requireUser("marketing.read");
+  const [campaigns, pending] = await Promise.all([listCampaigns(db), hasPermission(user, "approvals.decide") ? listApprovals(db, "PENDING") : []]);
   return (
-    <section>
-      <PageHeader title="Marketing" description="Plan campaigns and see what they actually returned." />
-      <SectionNav label="Marketing sections" items={[{ href: "/marketing", label: "Campaigns", exact: true }, { href: "/marketing/content", label: "Content calendar" }]} />
+    <section data-brand="marketing" className={`${outfit.variable} [&_h1]:font-(family-name:--font-outfit) [&_h2]:font-(family-name:--font-outfit) [&_h3]:font-(family-name:--font-outfit)`}>
+      <MarketingTabs waiting={pending.filter(isMarketingApproval).length} />
       {children}
+      {hasPermission(user, "agents.use") && <SekaniPanel campaignName={currentCampaign(campaigns)?.name ?? null} />}
     </section>
   );
 }

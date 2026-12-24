@@ -22,7 +22,8 @@ export function TopBar({ visibleKeys, user }: Props) {
       <span className="hidden truncate text-sm font-medium md:block">{title}</span>
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         <GlobalSearch visibleKeys={visibleKeys} />
-        {visibleKeys.includes("ai") && <AiPanel />}
+        {/* Marketing has its own Sekani panel, so it gets no second button. */}
+        {visibleKeys.includes("ai") && !pathname.startsWith("/marketing") && <AiPanel />}
         <NotificationCentre />
         <UserMenu {...user} />
       </div>

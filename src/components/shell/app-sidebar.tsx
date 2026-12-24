@@ -24,12 +24,13 @@ export function AppSidebar({ visibleKeys }: { visibleKeys: string[] }) {
             <SidebarMenuButton size="lg" asChild tooltip="Notify Labs" className="h-[68px] justify-center">
               <Link href="/" onClick={() => setOpenMobile(false)}>
                 <Image
-                  src="/notify-labs-logo.png"
+                  src="/brand/notify-labs-logo-light.png"
                   width={204}
                   height={65}
                   alt="Notify Labs"
-                  className="h-auto w-[204px] group-data-[collapsible=icon]:w-8"
+                  className="h-auto w-[204px] group-data-[collapsible=icon]:hidden"
                 />
+                <Image src="/brand/sekani-mark.png" width={32} height={32} alt="Notify Labs" className="hidden size-8 group-data-[collapsible=icon]:block" />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
