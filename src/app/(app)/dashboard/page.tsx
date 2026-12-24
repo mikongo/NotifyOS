@@ -1,172 +1,224 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { executiveDashboard, type PeriodKey } from "@services/dashboard";
-import { PageHeader } from "@/components/forms";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { formatDate, formatMoney } from "@/lib/format";
+import { listApprovals } from "@services/approvals";
+import { executiveDashboard } from "@services/dashboard";
+import { dec } from "@services/ledger";
+import { callsThisWeek, directorSales, partnershipsOverview, projectsOverview, tasksOverview, type DirectorPeriod } from "@services/overviews";
+import { peopleOverview } from "@services/people";
+import { hasPermission } from "@services/rbac";
+import { EmptyNote, Panel } from "@/components/landing/cards";
+import { ChartPanel, RingPanel, Row } from "@/components/landing/landing";
+import { Money, shortMoney } from "@/components/landing/money";
+import { PeriodSwitch } from "@/components/landing/period-switch";
+import { formatDate, formatMoney, titleCase } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
-import { AgeingChart, CashChart, RevenueExpensesChart } from "../finance/charts";
+import { Greeting } from "../marketing/_components/greeting";
 
-const PERIODS: { key: PeriodKey; label: string; previous: string }[] = [
-  { key: "month", label: "This month", previous: "last month" },
-  { key: "quarter", label: "This quarter", previous: "last quarter" },
-  { key: "year", label: "This year", previous: "last year" },
-  { key: "last12", label: "Last 12 months", previous: "the 12 months before" },
+const PERIODS: { key: DirectorPeriod; label: string; words: string }[] = [
+  { key: "7d", label: "7 days", words: "in the last 7 days" },
+  { key: "30d", label: "30 days", words: "in the last 30 days" },
+  { key: "quarter", label: "Quarter", words: "this quarter" },
+  { key: "12m", label: "12 months", words: "in the last 12 months" },
 ];
 
-const kes = (amount: string) => formatMoney(amount, "KES");
+const short = (amount: string) => shortMoney(amount, "KES").replace("KES ", "");
+const card = "rounded-panel p-5";
+const cardLink = "rounded-sm underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
-function Stat({ label, value, note, href, testId }: { label: string; value: string; note?: ReactNode; href?: string; testId: string }) {
-  const body = (
-    <Card className="h-full">
-      <CardHeader>
-        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-        <p className="text-xl font-semibold tracking-tight" data-testid={testId}>{value}</p>
-        {note && <p className="text-xs text-muted-foreground">{note}</p>}
-      </CardHeader>
-    </Card>
+/** This period as a solid line with an area under it, the one before as a dotted line. Numbers here only place marks. */
+function SalesLines({ now, before, labels }: { now: string[]; before: string[]; labels: string[] }) {
+  const most = Math.max(...now.map(Number), ...before.map(Number));
+  const points = (values: string[]) => values.map((value, index) => `${(index / (values.length - 1)) * 300},${100 - (most ? (Number(value) / most) * 90 : 0)}`).join(" ");
+  return (
+    <figure className="mt-3">
+      <svg viewBox="0 0 300 100" preserveAspectRatio="none" className="h-40 w-full overflow-visible" role="img" aria-label="Sales as this period goes on, against the period before.">
+        {[10, 55, 100].map((y) => <line key={y} x1="0" x2="300" y1={y} y2={y} stroke="currentColor" opacity="0.15" vectorEffect="non-scaling-stroke" />)}
+        {most > 0 && (
+          <>
+            <polygon points={`0,100 ${points(now)} 300,100`} fill="var(--tone-3-dot)" opacity="0.2" />
+            <polyline points={points(now)} fill="none" stroke="var(--tone-3-dot)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+            <polyline points={points(before)} fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+          </>
+        )}
+      </svg>
+      <figcaption className="mt-2 flex justify-between text-xs">
+        {labels.filter((_, index) => labels.length <= 7 || index % 2 === 1).map((label) => <span key={label}>{label}</span>)}
+      </figcaption>
+    </figure>
   );
-  return href ? <Link href={href} className="rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{body}</Link> : body;
 }
 
-function Attention({ label, count, href, testId }: { label: string; count: number; href: string; testId: string }) {
+function Small({ title, href, value, note }: { title: string; href: string; value: string; note: string }) {
   return (
-    <li>
-      <Link href={href} className="flex items-center justify-between gap-3 py-2 text-sm underline-offset-2 hover:underline">
-        {label}
-        <span className="font-semibold tabular-nums" data-testid={testId}>{count}</span>
-      </Link>
-    </li>
+    <Link href={href} className="rounded-panel border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+      <p className="text-sm text-muted-foreground">{title} &rsaquo;</p>
+      <p className="mt-1 font-heading text-2xl font-semibold">{value}</p>
+      <p className="text-sm">{note}</p>
+    </Link>
   );
 }
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
   const user = await requireUser("dashboard.read");
+  const can = (permission: Parameters<typeof hasPermission>[1]) => hasPermission(user, permission);
   const params = await searchParams;
-  const period = PERIODS.find((p) => p.key === params.period) ?? PERIODS[2];
-  const data = await executiveDashboard(db, user, { period: period.key });
-  const { finance, sales, projects, attention } = data;
+  const period = PERIODS.find((p) => p.key === params.period) ?? PERIODS[1];
+  // Each block is read only if the person may see it, so nothing hidden is sent to the browser.
+  const [sales, calls, approvals, people, company, projects, partners, tasks, leads] = await Promise.all([
+    can("sales.read") ? directorSales(db, user, period.key) : null,
+    can("crm.read") ? callsThisWeek(db, user) : null,
+    can("approvals.decide") ? listApprovals(db, "PENDING") : [],
+    can("hr.read") ? peopleOverview(db, user) : null,
+    can("finance.read") ? executiveDashboard(db, user, { period: "year" }) : null,
+    can("projects.read") ? projectsOverview(db, user) : null,
+    can("partnerships.read") ? partnershipsOverview(db, user) : null,
+    can("tasks.read") ? tasksOverview(db, user) : null,
+    can("marketing.read") ? db.lead.count({ where: { campaignId: { not: null }, archivedAt: null } }) : null,
+  ]);
+
+  const change = sales && dec(sales.previousTotal).gt(0) ? dec(sales.total).minus(sales.previousTotal).times(100).div(sales.previousTotal).toDecimalPlaces(0).toNumber() : null;
+  const leader = sales?.team[0];
+  const line = [
+    change !== null ? `Sales are ${change >= 0 ? "up" : "down"} ${Math.abs(change)}%` : null,
+    leader ? `${leader.name} leads the team` : null,
+  ].filter(Boolean).join(", and ");
+  const stageMost = Math.max(1, ...(sales?.stages.map((row) => Number(row.amount)) ?? []));
+  const teamMost = Math.max(1, ...(sales?.team.flatMap((row) => [Number(row.amount), Number(row.goal ?? 0)]) ?? []));
+  const sold = sales?.sources.reduce((sum, row) => sum.plus(row.amount), dec(0)).toFixed(2) ?? "0";
+  const callTotal = calls?.reduce((sum, day) => sum + day.count, 0) ?? 0;
+  const callMost = Math.max(1, ...(calls?.map((day) => day.count) ?? []));
+  const waiting = [
+    ...approvals.filter((item) => item.requestedBy !== user.id).map((item) => ({ key: item.id, mark: "AP", title: item.summary, note: `Asked by ${item.requester.name ?? item.requester.email}`, href: "/approvals" })),
+    ...(people?.requests ?? []).map((row) => ({ key: row.id, mark: "LV", title: "Leave request", note: `${row.name}, ${formatDate(row.from)} to ${formatDate(row.to)}`, href: "/people/leave" })),
+  ];
+  const target = sales?.byMonth.findLast((month) => month.target)?.target;
 
   return (
-    <section className="space-y-6">
-      <PageHeader title="Executive Dashboard" description="Company performance, limited to what your role can see." />
+    <section className="space-y-[14px]">
+      <h1 className="sr-only">Executive Dashboard</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <Greeting firstName={user.name?.split(" ")[0] ?? null} />
+          {line && <p className="mt-1 text-muted-foreground">{line}.</p>}
+        </div>
+        <PeriodSwitch options={PERIODS.map((p) => ({ href: `/dashboard?period=${p.key}`, label: p.label, active: p.key === period.key }))} />
+      </div>
 
-      {finance && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Period">
-              {PERIODS.map((p) => <Button key={p.key} size="sm" variant={p.key === period.key ? "default" : "outline"} asChild><Link href={`/dashboard?period=${p.key}`} aria-current={p.key === period.key ? "true" : undefined}>{p.label}</Link></Button>)}
+      {sales && (
+        <div className="grid gap-[14px] md:grid-cols-2 xl:grid-cols-12">
+          <section aria-label="Sales" className={`${card} bg-tone-1 text-tone-1-text md:col-span-2 xl:col-span-6`}>
+            <div className="flex flex-wrap justify-between gap-2">
+              <h2 className="text-base font-semibold"><Link href="/sales" className={cardLink}>Sales &rsaquo;</Link></h2>
+              <p className="text-xs">Solid: this period. Dotted: the one before.</p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              From posted journals only, in KES, {formatDate(finance.period.from)} to {formatDate(finance.period.to)}.
-              {finance.draftJournals > 0 && ` ${finance.draftJournals} draft journal${finance.draftJournals === 1 ? " is" : "s are"} not included.`}
+            <p className="mt-1 flex items-baseline gap-2">
+              <span className="font-heading text-[38px] leading-none font-semibold"><Money amount={sales.total} testId="director-sales" /></span>
+              {change !== null && <span className="text-sm font-semibold">{change >= 0 ? "↑" : "↓"} {Math.abs(change)}%</span>}
             </p>
-          </div>
+            <SalesLines now={sales.line} before={sales.previousLine} labels={sales.labels} />
+          </section>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Stat testId="stat-revenue" label="Revenue" value={kes(finance.revenue)} note={`${kes(finance.previous.revenue)} ${period.previous}`} href={`/finance/reports?report=pnl&from=${formatDate(finance.period.from)}&to=${formatDate(finance.period.to)}`} />
-            <Stat testId="stat-expenses" label="Expenses" value={kes(finance.expenses)} note={`${kes(finance.previous.expenses)} ${period.previous}`} href={`/finance/reports?report=pnl&from=${formatDate(finance.period.from)}&to=${formatDate(finance.period.to)}`} />
-            <Stat testId="stat-net" label="Net profit" value={kes(finance.netProfit)} note={`${kes(finance.previous.netProfit)} ${period.previous}`} href={`/finance/reports?report=pnl&from=${formatDate(finance.period.from)}&to=${formatDate(finance.period.to)}`} />
-            <Stat testId="stat-cash" label="Cash and bank, today" value={kes(finance.cash)} href="/finance/reports?report=cf" />
-            <Stat testId="stat-receivables" label="Clients owe us, today" value={kes(finance.receivables.total)} note={`${kes(finance.receivables.overdueTotal)} overdue`} href="/finance/invoices" />
-            <Stat testId="stat-payables" label="We owe suppliers, today" value={kes(finance.payables)} href="/finance/expenses" />
-          </div>
-
-          {finance.hasPostedJournals ? (
-            <>
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Card>
-                  <CardHeader><CardTitle>Revenue and expenses by month</CardTitle></CardHeader>
-                  <CardContent><RevenueExpensesChart months={finance.months} /></CardContent>
-                </Card>
-                <Card>
-                  <CardHeader><CardTitle>Cash at the end of each month</CardTitle></CardHeader>
-                  <CardContent><CashChart months={finance.months} /></CardContent>
-                </Card>
-              </div>
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Card>
-                  <CardHeader><CardTitle>What clients owe, by age</CardTitle></CardHeader>
-                  <CardContent>
-                    <AgeingChart buckets={finance.receivables.buckets} />
-                    {finance.receivables.unallocated !== "0.00" && <p className="mt-2 text-xs text-muted-foreground" data-testid="unallocated">Includes {kes(finance.receivables.unallocated)} from manual journals, not linked to an invoice and not aged here.</p>}
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader><CardTitle>Largest overdue invoices</CardTitle></CardHeader>
-                  <CardContent>
-                    <ul className="divide-y text-sm">
-                      {finance.receivables.largestOverdue.map((row) => (
-                        <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                          <span><Link href={`/finance/invoices/${row.id}`} className="font-medium underline-offset-2 hover:underline">{row.number}</Link><span className="block text-xs text-muted-foreground">{row.client}, {row.daysOverdue} days overdue</span></span>
-                          <span className="whitespace-nowrap">{kes(row.amount)}</span>
-                        </li>
-                      ))}
-                      {finance.receivables.largestOverdue.length === 0 && <li className="py-2 text-muted-foreground">Nothing is overdue.</li>}
-                    </ul>
-                  </CardContent>
-                </Card>
-              </div>
-            </>
-          ) : (
-            <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground" data-testid="no-journals">
-              Nothing has been posted to the ledger yet, so there are no financial charts to show.
+          <section aria-label="Pipeline" className={`${card} bg-tone-3 text-tone-3-text xl:col-span-3`}>
+            <h2 className="text-base font-semibold"><Link href="/sales/pipeline" className={cardLink}>Pipeline &rsaquo;</Link></h2>
+            <p className="mt-1 flex flex-wrap items-baseline gap-2">
+              <span className="font-heading text-[34px] leading-none font-semibold"><Money amount={sales.pipeline} /></span>
+              <span className="text-xs">{sales.openCount} open deal{sales.openCount === 1 ? "" : "s"}</span>
             </p>
-          )}
-        </>
+            <ul className="mt-3 space-y-3">
+              {sales.stages.map((row) => (
+                <li key={row.stage}>
+                  <p className="flex justify-between gap-2 text-xs"><strong>{titleCase(row.stage)}</strong><span>{row.count} &middot; {shortMoney(row.amount, "KES")}</span></p>
+                  <div aria-hidden className="mt-1 h-2 overflow-hidden rounded-full bg-card/60"><div className="h-full rounded-full bg-tone-2" style={{ width: `${(Number(row.amount) / stageMost) * 100}%` }} /></div>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section aria-label="Team" className={`${card} flex flex-col bg-tone-2 text-tone-2-text xl:col-span-3`}>
+            <h2 className="text-base font-semibold"><Link href="/sales/forecast" className={cardLink}>Team &rsaquo;</Link></h2>
+            {leader ? (
+              <>
+                <p className="mt-1 truncate font-heading text-[30px] leading-tight font-semibold">{leader.name}</p>
+                <p className="text-xs">leads with {formatMoney(leader.amount, "KES")} {period.words}</p>
+                <ul className="mt-auto flex items-end gap-3 pt-4">
+                  {sales.team.map((row) => (
+                    <li key={row.id} className="min-w-0 flex-1 text-center text-xs">
+                      <div className="relative h-28" aria-hidden>
+                        <div className="absolute inset-x-0 bottom-0 rounded-t-lg bg-tone-4-dot" style={{ height: `${(Number(row.amount) / teamMost) * 100}%` }} />
+                        {row.goal && <div className="absolute inset-x-0 border-t-2" style={{ bottom: `${(Number(row.goal) / teamMost) * 100}%` }} />}
+                      </div>
+                      <p className="mt-1 truncate">{row.name.split(" ")[0]}</p>
+                      <p className="font-semibold">{short(row.amount)}</p>
+                      {row.goal && <p>goal {short(row.goal)}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="mt-2 text-sm">No deals with an owner were won {period.words}.</p>
+            )}
+          </section>
+        </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader><CardTitle>Needs attention</CardTitle></CardHeader>
-          <CardContent>
-            <ul className="divide-y" data-testid="attention">
-              {attention.approvals !== null && <Attention label="Approvals waiting" count={attention.approvals} href="/approvals" testId="attention-approvals" />}
-              {attention.invoicesAwaiting !== null && attention.approvals === null && <Attention label="Invoices awaiting approval" count={attention.invoicesAwaiting} href="/finance/invoices" testId="attention-invoices" />}
-              {attention.myTasks !== null && <Attention label="My open tasks" count={attention.myTasks} href="/tasks" testId="attention-tasks" />}
-              {projects && <Attention label="Overdue project tasks" count={projects.overdueTasks} href="/projects" testId="attention-overdue-tasks" />}
-              {projects && <Attention label="Overdue milestones" count={projects.overdueMilestones} href="/projects" testId="attention-overdue-milestones" />}
-              {attention.partnerFollowUps !== null && <Attention label="Overdue partner follow-ups" count={attention.partnerFollowUps} href="/partnerships" testId="attention-partners" />}
-              {attention.pendingLeave !== null && <Attention label="Leave requests waiting" count={attention.pendingLeave} href="/people/leave" testId="attention-leave" />}
+      <div className="grid gap-[14px] md:grid-cols-2 xl:grid-cols-12">
+        <Panel title="Waiting for you" className="md:col-span-2 xl:col-span-6">
+          {waiting.length === 0 ? <EmptyNote>Nothing is waiting for you.</EmptyNote> : (
+            <ul className="divide-y" data-testid="waiting">
+              {waiting.slice(0, 5).map((item) => (
+                <li key={item.key} className="flex items-center gap-3 py-2.5 text-sm">
+                  <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-tone-1 text-xs font-semibold text-tone-1-text">{item.mark}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-medium">{item.title}</span><span className="block truncate text-xs text-muted-foreground">{item.note}</span></span>
+                  <Link href={item.href} className="rounded-full bg-muted px-4 py-1.5 font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">Review</Link>
+                </li>
+              ))}
             </ul>
-          </CardContent>
-        </Card>
+          )}
+        </Panel>
 
         {sales && (
-          <Card className="lg:col-span-2" data-testid="dashboard-sales">
-            <CardHeader>
-              <CardTitle>Sales this quarter</CardTitle>
-              <p className="text-xs text-muted-foreground">From deals, not the ledger: these are estimates, and values exclude tax. Each currency is separate.</p>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {sales.rows.map((row) => (
-                <div key={row.currency}>
-                  <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                    <div><dt className="text-xs text-muted-foreground">Won</dt><dd className="font-semibold">{formatMoney(row.won, row.currency)}</dd></div>
-                    <div><dt className="text-xs text-muted-foreground">Open pipeline</dt><dd className="font-semibold">{formatMoney(row.pipeline, row.currency)}</dd></div>
-                    <div><dt className="text-xs text-muted-foreground">Weighted</dt><dd className="font-semibold">{formatMoney(row.weighted, row.currency)}</dd></div>
-                  </dl>
-                  {row.target && row.attainmentPercent !== null && (
-                    <div className="mt-2">
-                      <p className="mb-1 text-xs text-muted-foreground">{row.attainmentPercent}% of the {formatMoney(row.target, row.currency)} target</p>
-                      <Progress value={Math.min(row.attainmentPercent, 100)} aria-label={`${row.currency} progress to target`} />
-                    </div>
-                  )}
-                </div>
+          <div className="grid xl:col-span-3 [&>section]:border-0 [&>section]:bg-tone-4 [&>section]:text-tone-4-text">
+            <RingPanel title="Where sales come from" total={short(sold)} caption="KES sold" empty="No sales in this period." rows={sales.sources.map((row) => ({ label: row.label, value: Number(row.amount), shown: short(row.amount) }))} />
+          </div>
+        )}
+
+        {calls && (
+          <section aria-label="Calls this week" className={`${card} flex flex-col bg-accent text-accent-foreground xl:col-span-3`}>
+            <h2 className="text-base font-semibold">Calls this week</h2>
+            <p className="mt-1 font-heading text-[34px] leading-none font-semibold">{callTotal}</p>
+            <ul className="mt-auto flex items-end gap-1 pt-4" aria-label="Calls each day">
+              {calls.map((day) => (
+                <li key={day.label} className="min-w-0 flex-1 text-center text-xs">
+                  <span className="sr-only">{day.count} on </span>
+                  <span aria-hidden className="mx-auto block w-full max-w-9 rounded-t-md bg-tone-1" style={{ height: `${(day.count / callMost) * 96}px` }} />
+                  <span className="mt-1 block border-t pt-1">{day.label}</span>
+                </li>
               ))}
-              {sales.rows.length === 0 && <p className="text-sm text-muted-foreground">No deals or targets yet.</p>}
-            </CardContent>
-          </Card>
+            </ul>
+            <p className="mt-2 text-xs">Whether someone was reached is not recorded.</p>
+          </section>
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {projects && <Stat testId="stat-projects" label="Active projects" value={String(projects.active)} note={`${projects.unassigned} open tasks unassigned`} href="/projects" />}
-        {attention.campaigns !== null && <Stat testId="stat-campaigns" label="Active campaigns" value={String(attention.campaigns)} href="/marketing" />}
-      </div>
+      {sales && (
+        <div className="grid">
+          <ChartPanel title="Sales against target" note={target ? `Latest monthly target ${shortMoney(target, "KES")}` : "No monthly target is set"}
+            rows={sales.byMonth.map((m) => ({ label: `${m.label} ${short(m.amount)}`, value: Number(m.amount), shown: "", target: m.target ? Number(m.target) : null }))} />
+        </div>
+      )}
+      {sales?.otherCurrencies && <p className="text-xs text-muted-foreground">Sales figures here are KES only, from deals, before tax.</p>}
+
+      <h2 className="pt-2 text-base font-semibold">Across the business</h2>
+      <Row>
+        <div className="grid gap-[14px] sm:grid-cols-3 lg:col-span-3 xl:grid-cols-6">
+          {company?.finance && <Small title="Finance" href="/finance" value={short(company.finance.netProfit)} note="net profit this year, KES" />}
+          {leads !== null && <Small title="Marketing" href="/marketing" value={String(leads)} note="campaign leads" />}
+          {projects && <Small title="Projects" href="/projects" value={`${projects.onTrack} of ${projects.active}`} note="on track" />}
+          {partners && <Small title="Partnerships" href="/partnerships" value={String(partners.active)} note="active" />}
+          {people && <Small title="People" href="/people" value={String(people.team)} note="in the team" />}
+          {tasks && <Small title="Tasks" href="/tasks" value={String(tasks.dueToday)} note="due today" />}
+        </div>
+      </Row>
     </section>
   );
 }

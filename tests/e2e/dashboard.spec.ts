@@ -17,7 +17,7 @@ async function login(page: Page, email: string) {
 
 const money = (text: string | null) => (text ?? "").replace(/[^0-9.-]/g, "");
 
-test("every headline figure on the screen equals the finance reports", async ({ page }) => {
+test("every headline figure on the Finance Overview equals the finance reports", async ({ page }) => {
   await login(page, DIRECTOR);
   const accounts = await (await page.request.get("/api/v1/accounts")).json();
   const id = (code: string) => accounts.data.find((a: { code: string }) => a.code === code).id;
@@ -26,7 +26,7 @@ test("every headline figure on the screen equals the finance reports", async ({ 
   const draft = await page.request.post("/api/v1/journals", { headers: origin, data: { date: TODAY, description: "Dashboard sale", lines: [{ accountId: id("1010"), debit: "4321.10", credit: "0" }, { accountId: id("4000"), debit: "0", credit: "4321.10" }] } });
   await page.request.post(`/api/v1/journals/${(await draft.json()).data.id}/post`, { headers: origin });
 
-  await page.goto("/dashboard?period=year");
+  await page.goto("/finance?period=year");
   const pnl = (await (await page.request.get(`/api/v1/reports/profit-and-loss?from=${YEAR_START}&to=${TODAY}`)).json()).data;
   const tb = (await (await page.request.get(`/api/v1/reports/trial-balance?to=${TODAY}`)).json()).data;
   const net = (code: string) => { const row = tb.rows.find((r: { code: string }) => r.code === code); return row ? Number(row.debit) - Number(row.credit) : 0; };
@@ -39,22 +39,9 @@ test("every headline figure on the screen equals the finance reports", async ({ 
   await expect(page.getByText("From posted journals only")).toBeVisible();
 });
 
-test("the Finance Overview shows the same figures as the Executive Dashboard, for every period", async ({ page }) => {
-  await login(page, DIRECTOR);
-  const ids = ["stat-revenue", "stat-expenses", "stat-net", "stat-cash", "stat-receivables", "stat-payables"];
-  for (const period of ["month", "quarter", "year", "last12"]) {
-    const read = async (path: string) => {
-      await page.goto(`${path}?period=${period}`);
-      return Promise.all(ids.map((id) => page.getByTestId(id).textContent()));
-    };
-    const old = await read("/dashboard");
-    expect(await read("/finance"), period).toEqual(old);
-  }
-});
-
 test("charts draw real marks, and the figures are also available as a table", async ({ page }) => {
   await login(page, DIRECTOR);
-  await page.goto("/dashboard");
+  await page.goto("/finance");
   for (const chart of ["chart-revenue-expenses", "chart-cash", "chart-ageing"]) {
     await expect(page.getByTestId(chart).locator("svg.recharts-surface").first()).toBeVisible();
   }
@@ -72,11 +59,22 @@ test("charts draw real marks, and the figures are also available as a table", as
 
 test("the period buttons change the range", async ({ page }) => {
   await login(page, DIRECTOR);
-  await page.goto("/dashboard");
+  await page.goto("/finance");
   await page.getByRole("link", { name: "This month" }).click();
   await expect(page).toHaveURL(/period=month/);
   await expect(page.getByText(`${TODAY.slice(0, 8)}01 to ${TODAY}`)).toBeVisible();
-  await expect(page.getByTestId("stat-revenue").locator("..")).toContainText("last month");
+  await expect(page.getByRole("link", { name: /^Revenue/ })).toContainText("last month");
+});
+
+test("the Executive Dashboard greets a director and switches period", async ({ page }) => {
+  await login(page, DIRECTOR);
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { level: 1, name: "Executive Dashboard" })).toBeAttached();
+  for (const name of ["Sales", "Pipeline", "Team", "Waiting for you", "Where sales come from", "Calls this week", "Sales against target"]) {
+    await expect(page.getByRole("region", { name, exact: true }), name).toBeVisible();
+  }
+  await page.getByRole("link", { name: "7 days" }).click();
+  await expect(page).toHaveURL(/period=7d/);
 });
 
 test("the company dashboard is closed to department roles, on the page and the API", async ({ page }) => {
@@ -97,9 +95,16 @@ test("a role without dashboard access is refused on the page and the API", async
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test("nothing scrolls sideways", async ({ page }) => {
+  test("the director's dashboard does not scroll sideways", async ({ page }) => {
     await login(page, DIRECTOR);
     await page.goto("/dashboard");
+    await expect(page.getByRole("region", { name: "Sales", exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("nothing scrolls sideways", async ({ page }) => {
+    await login(page, DIRECTOR);
+    await page.goto("/finance");
     await expect(page.getByTestId("chart-cash").locator("svg.recharts-surface").first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
