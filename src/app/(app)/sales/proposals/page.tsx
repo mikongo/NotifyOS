@@ -3,6 +3,7 @@ import { hasPermission } from "@services/rbac";
 import { listProposals, openOpportunityOptions } from "@services/sales";
 import { EmptyRow } from "@/components/list-controls";
 import { Badge } from "@/components/ui/badge";
+import { DownloadLink } from "@/components/download-link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, titleCase } from "@/lib/format";
 import { db } from "@/lib/server/db";
@@ -29,7 +30,12 @@ export default async function ProposalsPage() {
                 <TableCell><Link href={`/sales/opportunities/${row.opportunity.id}`} className="underline-offset-2 hover:underline">{row.opportunity.title}</Link><span className="block text-xs text-muted-foreground">{row.opportunity.organisation.name}</span></TableCell>
                 <TableCell><Badge variant="outline">{titleCase(row.status)}</Badge></TableCell>
                 <TableCell>{formatDate(row.updatedAt)}</TableCell>
-                <TableCell>{canWrite && <StatusButtons url={`/api/v1/proposals/${row.id}`} status={row.status} />}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <DownloadLink href={`/api/v1/proposals/${row.id}/pdf`} label={`Download ${row.title} as PDF`} />
+                    {canWrite && <StatusButtons url={`/api/v1/proposals/${row.id}`} status={row.status} />}
+                  </div>
+                </TableCell>
               </TableRow>
             ))}
             {items.length === 0 && <EmptyRow colSpan={5}>No proposals yet.</EmptyRow>}

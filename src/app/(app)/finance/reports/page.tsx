@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { balanceSheet, cashFlow, profitAndLoss, trialBalanceReport } from "@services/reports";
 import { Alert } from "@/components/forms";
+import { DownloadLink } from "@/components/download-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,6 +76,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           {usesRange && <div className="space-y-1"><Label htmlFor="report-from">From</Label><Input id="report-from" type="date" name="from" defaultValue={formatDate(from)} /></div>}
           <div className="space-y-1"><Label htmlFor="report-to">{usesRange ? "To" : "As at"}</Label><Input id="report-to" type="date" name="to" defaultValue={formatDate(to)} /></div>
           <Button type="submit" variant="outline">Run</Button>
+          <DownloadLink href={`/api/v1/reports/pdf?${new URLSearchParams({ report, from: formatDate(from), to: formatDate(to) })}`} label="Download this report as PDF">Download PDF</DownloadLink>
         </form>
       </div>
       <p className="text-sm text-muted-foreground">Calculated live from posted journals only, in KES. Drafts are excluded.</p>

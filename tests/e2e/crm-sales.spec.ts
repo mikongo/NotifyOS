@@ -211,6 +211,23 @@ test.describe.serial("CRM to invoice", () => {
     await row.getByRole("button", { name: "Mark sent" }).click();
     await expect(row).toContainText("Sent");
 
+    // The quotation, a proposal for the same deal and a slide deck all download.
+    const origin = { Origin: "http://localhost:3101" };
+    const quotation = await page.request.get((await row.getByRole("link", { name: /as PDF/ }).getAttribute("href"))!);
+    expect((await quotation.body()).subarray(0, 4).toString()).toBe("%PDF");
+    await page.goto("/sales/proposals");
+    await page.getByRole("button", { name: "New proposal" }).click();
+    await dialog(page).getByLabel("Deal").selectOption({ label: "Quoted deal (Savanna Traders Ltd)" });
+    await dialog(page).getByLabel("Title").fill("Design proposal");
+    await dialog(page).getByLabel("Content").fill("# Scope\n- Design work");
+    await dialog(page).getByRole("button", { name: /Create|Save/ }).click();
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download Design proposal as PDF" }).click()]);
+    expect(file.suggestedFilename()).toBe("Design-proposal.pdf");
+    // A salesperson cannot write documents, so cannot make slides.
+    const deck = { title: "Deck", slides: [{ title: "One" }] };
+    expect((await page.request.post("/api/v1/slides", { data: deck, headers: origin })).status()).toBe(403);
+    await page.goto("/sales/quotations");
+
     await page.goto("/sales/forecast");
     const kes = page.getByTestId("forecast-KES");
     await expect(kes).toContainText("KES 251,000.50"); // won this period: 1,000.50 + 250,000

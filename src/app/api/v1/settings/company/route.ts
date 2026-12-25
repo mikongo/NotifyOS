@@ -14,6 +14,7 @@ const body = z.object({
   email: z.union([z.literal(""), z.string().trim().email()]).nullable().optional(),
   phone: text(30),
   address: text(500),
+  paymentDetails: text(600),
   website: z.union([z.literal(""), z.string().trim().url()]).nullable().optional(),
 }).strict();
 

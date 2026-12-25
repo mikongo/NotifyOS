@@ -633,6 +633,88 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Invalid" }
+  /invoices/{id}/pdf:
+    get:
+      summary: "Download an invoice on the letterhead"
+      description: "Requires finance.read."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: A PDF file }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /payments/{id}/receipt:
+    get:
+      summary: "Download a payment receipt"
+      description: "Requires finance.read."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: A PDF file }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /quotations/{id}/pdf:
+    get:
+      summary: "Download a quotation"
+      description: "Requires sales.read."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: A PDF file }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /proposals/{id}/pdf:
+    get:
+      summary: "Download a proposal"
+      description: "Requires sales.read."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: A PDF file }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /reports/pdf:
+    get:
+      summary: "Download a finance report"
+      description: "Requires finance.read."
+      parameters:
+        - { in: query, name: report, schema: { type: string, enum: [pnl, bs, cf, tb] } }
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+      responses:
+        "200": { description: A PDF file }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /slides:
+    post:
+      summary: "Make a PowerPoint deck in the company style"
+      description: "Requires documents.write."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, slides]
+              properties:
+                title: { type: string }
+                subtitle: { type: string }
+                slides:
+                  type: array
+                  items:
+                    type: object
+                    required: [title]
+                    properties:
+                      title: { type: string }
+                      bullets: { type: array, items: { type: string } }
+      responses:
+        "200": { description: A .pptx file }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { description: Too many requests }
   /accounts:
     get:
       summary: "Chart of accounts"

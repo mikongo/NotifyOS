@@ -5,6 +5,7 @@ import { getInvoice, listAccounts, listTaxRates } from "@services/finance";
 import { listPaymentRequests } from "@services/payment-gateways";
 import { hasPermission } from "@services/rbac";
 import { Badge } from "@/components/ui/badge";
+import { DownloadLink } from "@/components/download-link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatMoney, formatRate, titleCase, toClient } from "@/lib/format";
@@ -47,8 +48,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           {invoice.exchangeRate && invoice.currency !== "KES" && <p className="text-sm text-muted-foreground">Issued at {invoice.exchangeRate} KES per {invoice.currency}.</p>}
           {invoice.journalEntryId && <p className="text-sm"><Link href={`/finance/journals/${invoice.journalEntryId}`} className="underline">View ledger entry</Link></p>}
         </div>
+        <div className="flex flex-wrap items-start gap-2">
+          <DownloadLink href={`/api/v1/invoices/${invoice.id}/pdf`} label={`Download ${invoice.number} as PDF`}>Download PDF</DownloadLink>
         {canWrite && (
-          <div className="flex flex-wrap items-start gap-2">
+          <>
             {invoice.status === "DRAFT" && <InvoiceDialog taxRates={taxRates.filter((t) => t.active).map((t) => ({ code: t.code, name: t.name }))} invoice={{ id: invoice.id, dueAt: invoice.dueAt, items: editItems }} />}
             {invoice.status === "DRAFT" && <PostButton url={`/api/v1/invoices/${invoice.id}/submit`} label="Submit for approval" />}
             {receivable && <RecordPayment invoiceId={invoice.id} balance={invoice.balance} currency={invoice.currency} bankAccounts={accounts.filter((a) => a.isCash).map((a) => ({ value: a.id, label: `${a.code} ${a.name}` }))} />}
@@ -56,8 +59,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             {(invoice.status === "DRAFT" || (invoice.status === "ISSUED" && activePayments === 0)) && (
               <ReasonAction label="Void" title={`Void ${invoice.number}`} description="The number stays used. An issued invoice is reversed in the ledger." url={`/api/v1/invoices/${invoice.id}/void`} />
             )}
-          </div>
+          </>
         )}
+        </div>
       </div>
       {invoice.status === "PENDING_APPROVAL" && <p className="rounded-md border bg-accent p-3 text-sm text-accent-foreground">Waiting for approval. It is posted to the ledger when approved.</p>}
 
@@ -98,7 +102,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   {payment.bankAccount && <span className="text-muted-foreground"> · {payment.bankAccount.name}</span>}
                   {payment.reversedAt && <Badge variant="destructive" className="ml-2">Reversed</Badge>}
                 </span>
-                {canWrite && !payment.reversedAt && <ReasonAction label="Reverse" title="Reverse payment" description="Posts a reversal and restores the invoice balance." url={`/api/v1/payments/${payment.id}/reverse`} />}
+                {!payment.reversedAt && (
+                  <span className="flex items-center gap-2">
+                    <DownloadLink href={`/api/v1/payments/${payment.id}/receipt`} label={`Download receipt for ${payment.providerRef}`}>Receipt</DownloadLink>
+                    {canWrite && <ReasonAction label="Reverse" title="Reverse payment" description="Posts a reversal and restores the invoice balance." url={`/api/v1/payments/${payment.id}/reverse`} />}
+                  </span>
+                )}
               </li>
             ))}
             {invoice.payments.length === 0 && <li className="py-2 text-muted-foreground">No payments yet.</li>}
