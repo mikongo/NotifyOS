@@ -27,7 +27,7 @@ export default defineConfig({
     stderr: "pipe",
   }, {
     // The standalone server is what production runs, so this also proves native modules and Prisma are bundled.
-    command: "npx next build && node scripts/prepare-standalone.mjs && node .next/standalone/server.js",
+    command: "npx next build && node scripts/prepare-standalone.mjs && node scripts/start-isolated.mjs",
     env: { PORT: String(PORT), HOSTNAME: "localhost", AUTH_URL: `http://localhost:${PORT}`, OPENAI_API_KEY: "stub-key-not-real", OPENAI_BASE_URL: `http://localhost:${STUB_PORT}/v1`, OPENAI_EMBEDDINGS: "off",
       PAYSTACK_SECRET_KEY: "stub-paystack-key-not-real", PAYSTACK_BASE_URL: `http://localhost:${STUB_PORT}/paystack`,
       MPESA_CONSUMER_KEY: "stub", MPESA_CONSUMER_SECRET: "stub", MPESA_SHORTCODE: "174379", MPESA_PASSKEY: "stub", MPESA_CALLBACK_TOKEN: "stub-callback-token", MPESA_BASE_URL: `http://localhost:${STUB_PORT}/mpesa`,
