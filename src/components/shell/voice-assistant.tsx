@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUp, Loader2, Mic, Play, Square, Volume2, VolumeX, X } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { SekaniMark } from "@/components/agents/sekani-mark";
 import { ToolCallList } from "@/components/agents/tool-call-list";
@@ -34,6 +35,7 @@ function recorderType() {
 
 /** Records one thing at a time, only after a press. The microphone is released as soon as each recording ends. */
 export function VoiceAssistant({ agentKey = "operations" }: { agentKey?: string }) {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [transcript, setTranscript] = useState<string | null>(null);
@@ -209,6 +211,9 @@ export function VoiceAssistant({ agentKey = "operations" }: { agentKey?: string 
   }
 
   const busy = phase === "requesting" || phase === "transcribing" || phase === "thinking";
+
+  // The Sekani page has its own microphone in the message bar.
+  if (pathname === "/ai") return null;
 
   return (
     <div className="pointer-events-none fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex flex-col items-end gap-2">

@@ -7,7 +7,7 @@ async function login(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Toggle sidebar", exact: true })).toBeVisible();
 }
 
 const sidebar = (page: Page) => page.locator('[data-sidebar="sidebar"]');
@@ -113,9 +113,9 @@ test("a role change produces a notification that can be read", async ({ browser 
 
 test("the AI panel talks to the agents, and is hidden from roles without them", async ({ page, browser }) => {
   await login(page, "shell-admin@notify.test");
-  const panel = page.getByRole("dialog");
+  const panel = page.getByRole("complementary", { name: "Sekani" });
   await expect(async () => {
-    await page.getByRole("button", { name: "Ask Sekani" }).click();
+    await page.getByRole("button", { name: "Open Sekani" }).click();
     await expect(panel).toBeVisible({ timeout: 3000 });
   }).toPass();
   await expect(panel.getByLabel("Agent", { exact: true })).toHaveValue("guide");
@@ -123,6 +123,10 @@ test("the AI panel talks to the agents, and is hidden from roles without them", 
   await panel.getByLabel("Message to Sekani").fill("Hello from the panel");
   await panel.getByRole("button", { name: "Send" }).click();
   await expect(panel.getByTestId("turn-agent")).toContainText("Stub reply to: Hello from the panel");
+  // The agent for a task is picked from the list of chats.
+  await panel.getByRole("button", { name: "Choose an agent" }).click();
+  await panel.getByRole("list", { name: "Agents" }).getByRole("button", { name: "Finance", exact: true }).click();
+  await expect(panel.getByLabel("Agent", { exact: true })).toHaveValue("finance");
 
   const context = await browser.newContext({ baseURL: "http://localhost:3101" });
   const member = await context.newPage();
@@ -130,6 +134,15 @@ test("the AI panel talks to the agents, and is hidden from roles without them", 
   await expect(member.getByRole("button", { name: "Ask Sekani" })).toHaveCount(0);
   await expect(member.getByTestId("voice-toggle")).toHaveCount(0);
   await context.close();
+});
+
+test("the app can be installed: a manifest with icons, and a menu entry", async ({ page }) => {
+  await login(page, "shell-admin@notify.test");
+  const manifest = await (await page.request.get("/manifest.webmanifest")).json();
+  expect(manifest.display).toBe("standalone");
+  for (const icon of manifest.icons) expect((await page.request.get(icon.src)).status(), icon.src).toBe(200);
+  await page.getByRole("button", { name: "User menu" }).click();
+  await expect(page.getByRole("menuitem", { name: /Install app/ })).toBeVisible();
 });
 
 test("integrations show presence only, never values", async ({ page }) => {

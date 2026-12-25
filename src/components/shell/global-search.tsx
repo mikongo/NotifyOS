@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Command as CommandPrimitive } from "cmdk";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { api } from "@/lib/client/api";
 import { NAV_ITEMS } from "@/lib/navigation";
 
@@ -17,6 +18,15 @@ export function GlobalSearch({ visibleKeys }: { visibleKeys: string[] }) {
   const [results, setResults] = useState<Result[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  // Clicking anywhere else folds the search away again.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -66,18 +76,23 @@ export function GlobalSearch({ visibleKeys }: { visibleKeys: string[] }) {
     router.push(href);
   }
 
-  return (
-    <>
-      <Button variant="outline" className="h-9 justify-start gap-2 text-muted-foreground sm:w-64" aria-label="Search" onClick={() => setOpen(true)}>
+  if (!open) {
+    return (
+      <Button variant="outline" size="icon" className="rounded-full bg-card" aria-label="Search" title="Search (Ctrl K)" onClick={() => setOpen(true)}>
         <Search className="size-4" />
-        <span className="hidden sm:inline">Search...</span>
-        <kbd className="ml-auto hidden rounded border bg-muted px-1.5 text-[10px] sm:inline">Ctrl K</kbd>
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen} title="Search Notify OS" description="Find modules and records you have access to" className="sm:max-w-xl">
-        {/* Results are already filtered: modules below, records on the server. */}
-        <Command shouldFilter={false}>
-        <CommandInput placeholder="Search modules and records..." value={query} onValueChange={setQuery} />
-        <CommandList>
+    );
+  }
+  return (
+    <div ref={box} className="relative motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-8">
+      {/* Results are already filtered: modules below, records on the server. */}
+      <Command shouldFilter={false} label="Search Notify OS" className="h-auto w-[min(22rem,calc(100vw-10rem))] overflow-visible bg-transparent p-0"
+        onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
+        <div className="flex h-9 items-center gap-2 rounded-full border border-ring bg-card px-3 shadow-sm">
+          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <CommandPrimitive.Input autoFocus value={query} onValueChange={setQuery} placeholder="Search modules and records..." className="w-full min-w-0 bg-transparent text-sm outline-none" />
+        </div>
+        <CommandList className="fixed inset-x-3 top-14 z-40 max-h-80 sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[22rem] rounded-2xl border bg-popover p-1 text-popover-foreground shadow-xl">
           {error && <p role="alert" className="p-3 text-sm text-destructive">{error}</p>}
           {!error && !searching && modules.length === 0 && results.length === 0 && <CommandEmpty>Nothing found.</CommandEmpty>}
           {results.length > 0 && (
@@ -101,8 +116,7 @@ export function GlobalSearch({ visibleKeys }: { visibleKeys: string[] }) {
             </CommandGroup>
           )}
         </CommandList>
-        </Command>
-      </CommandDialog>
-    </>
+      </Command>
+    </div>
   );
 }

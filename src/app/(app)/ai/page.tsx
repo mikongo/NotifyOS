@@ -3,7 +3,6 @@ import { hasPermission } from "@services/rbac";
 import { ActionButton } from "@/components/action-button";
 import { AgentChat } from "@/components/agents/agent-chat";
 import { PageHeader } from "@/components/forms";
-import { Card, CardContent } from "@/components/ui/card";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { AiNav } from "./ai-nav";
@@ -16,8 +15,7 @@ export default async function AiPage() {
     <section>
       <PageHeader title="Sekani" description="Sekani acts within your own permissions. Financial actions wait for someone else to approve them." />
       <AiNav canManage={hasPermission(user, "agents.manage")} />
-      {/* On phones the chat fills the screen but stops above the floating voice button. */}
-      <Card><CardContent className="flex h-[max(22rem,calc(100dvh-21.5rem))] flex-col sm:h-[32rem]"><AgentChat /></CardContent></Card>
+      <div className="flex h-[max(28rem,calc(100dvh-19rem))] overflow-hidden rounded-panel border bg-card"><AgentChat contacts /></div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground" data-testid="sekani-memory">
         <p>
           {!memory.enabled ? "Memory is off: Sekani needs an OpenAI key with embeddings to remember past conversations."

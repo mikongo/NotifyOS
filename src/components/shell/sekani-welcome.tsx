@@ -11,7 +11,7 @@ const READY_MS_REDUCED = 400;
 const IDLE_CLOSE_MS = 9000;
 const CLOSE_MS = 300;
 const TAGLINE = "Talk to Sekani";
-const MARK_SRC = "/brand/sekani-mark.png";
+const MARK_SRC = "/brand/sekani-avatar.png";
 const WORDMARK_SRC = "/brand/notify-labs-wordmark-light.png";
 /** The longest the intro waits for its images before playing anyway. */
 const PRELOAD_LIMIT_MS = 1500;
@@ -198,7 +198,7 @@ export function SekaniWelcome({ firstName, canTalk }: { firstName: string | null
             height={256}
             sizes="(min-width: 640px) 128px, 96px"
             draggable={false}
-            className="sw-mark relative size-full select-none"
+            className="sw-mark relative size-full rounded-full select-none"
           />
         </div>
 

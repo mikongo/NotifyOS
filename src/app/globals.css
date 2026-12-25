@@ -189,6 +189,14 @@
 @media (orientation: landscape) and (max-aspect-ratio: 29/20), (orientation: landscape) and (max-width: 1100px) { .auth-card { zoom: 0.8; } }
 @media (orientation: landscape) and (max-height: 520px) { .auth-card { zoom: 0.7; } }
 
+/* The dotted wallpaper behind a conversation. */
+.chat-wall {
+  background-color: var(--chat-wall);
+  background-image: radial-gradient(var(--chat-pattern) 1.5px, transparent 1.5px), radial-gradient(var(--chat-pattern) 1px, transparent 1px);
+  background-size: 28px 28px, 28px 28px;
+  background-position: 0 0, 14px 14px;
+}
+
 /* Room for the Sekani panel on wide screens, and a clean sheet when printing. */
 @media (min-width: 80rem) {
   body:has([data-sekani="open"]) [data-slot="sidebar-inset"] { padding-right: 340px; }

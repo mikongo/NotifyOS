@@ -1,113 +1,42 @@
 "use client";
 
-import { Paperclip } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ToolCallList } from "@/components/agents/tool-call-list";
-import type { AgentsResponse, RunResult, ToolCall } from "@/components/agents/types";
-import { Alert } from "@/components/forms";
-import { Button } from "@/components/ui/button";
+import { PanelRightClose } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AgentChat, type Draft, type RosterAgent } from "@/components/agents/agent-chat";
 import { SekaniFrame, useSekaniDock } from "@/components/shell/sekani-frame";
-import { Textarea } from "@/components/ui/textarea";
-import { api } from "@/lib/client/api";
-import { ATTACHMENTS_CONNECTED, DEFAULT_AGENT_KEY, MARKETING_AGENTS } from "../_data/connections";
+import { Button } from "@/components/ui/button";
+import { DEFAULT_AGENT_KEY, MARKETING_AGENTS } from "../_data/connections";
 import { ASK_EVENT, type AskDetail } from "./sekani-ask";
 
-type Turn = { key: string; you: boolean; text: string; agentName?: string; calls?: ToolCall[] };
+const ROSTER: RosterAgent[] = [
+  { key: DEFAULT_AGENT_KEY, name: "Sekani picks the agent", description: "Sends the job to the Marketing agent" },
+  ...MARKETING_AGENTS.map((agent) => ({ key: agent.key, name: agent.name, description: agent.does })),
+];
 
 export function SekaniPanel({ campaignName }: { campaignName: string | null }) {
   const dock = useSekaniDock("notify.marketing.sekani", true);
   const { show } = dock;
-  const [data, setData] = useState<AgentsResponse | null>(null);
-  const [sendTo, setSendTo] = useState("");
-  const [message, setMessage] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [conversationId, setConversationId] = useState<string | undefined>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const id = useId();
-
-  useEffect(() => {
-    api<AgentsResponse>("/api/v1/agents").then(setData).catch((err) => setError(err instanceof Error ? err.message : "The agents could not be loaded"));
-  }, []);
-
-  const available = useCallback((key: string) => Boolean(data?.agents.some((agent) => agent.key === key && agent.enabled)), [data]);
+  const [draft, setDraft] = useState<Draft | null>(null);
 
   useEffect(() => {
     function onAsk(event: Event) {
-      const { message: text, agentKey } = (event as CustomEvent<AskDetail>).detail;
-      const specialist = MARKETING_AGENTS.find((agent) => agent.key === agentKey);
-      const ready = specialist && available(specialist.key);
-      setSendTo(ready ? specialist.key : "");
-      setNote(specialist && !ready ? `${specialist.name} is not connected yet, so the Marketing agent will take this.` : null);
-      setMessage(text);
+      setDraft({ ...(event as CustomEvent<AskDetail>).detail });
       show(true);
-      setTimeout(() => box.current?.focus(), 50);
     }
     window.addEventListener(ASK_EVENT, onAsk);
     return () => window.removeEventListener(ASK_EVENT, onAsk);
-  }, [available, show]);
-
-  const connected = Boolean(data?.openAiConfigured) && available(sendTo || DEFAULT_AGENT_KEY);
-
-  async function send(event?: FormEvent) {
-    event?.preventDefault();
-    const text = message.trim();
-    if (!text || busy || !connected) return;
-    setBusy(true);
-    setError(null);
-    setNote(null);
-    setMessage("");
-    setTurns((current) => [...current, { key: `you-${current.length}`, you: true, text }]);
-    try {
-      const run = await api<RunResult>(`/api/v1/agents/${sendTo || DEFAULT_AGENT_KEY}/runs`, { method: "POST", body: { message: text, conversationId, page: window.location.pathname } });
-      setConversationId(run.conversationId);
-      setTurns((current) => [...current, { key: run.id, you: false, agentName: run.agent.name, text: run.output ?? run.error ?? "", calls: run.toolCalls }]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-      setMessage(text);
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [show]);
 
   return (
-    <SekaniFrame dock={dock} description="Your marketing agents">
-      {campaignName && <p className="border-b bg-card px-4 py-2 text-xs text-muted-foreground">Working on <span className="font-semibold text-foreground">{campaignName}</span></p>}
-
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm" aria-live="polite">
-        {data && !data.openAiConfigured && <Alert tone="info">Agents are not connected yet. Add an OpenAI key in Admin, Integrations.</Alert>}
-        {turns.length === 0 && <p className="text-muted-foreground">Describe a job, or pick a task on the page.</p>}
-        {turns.map((turn) => turn.you
-          ? <p key={turn.key} className="ml-6 rounded-xl rounded-br-sm bg-primary px-3.5 py-2 whitespace-pre-wrap text-primary-foreground">{turn.text}</p>
-          : (
-            <div key={turn.key}>
-              <p className="mb-1 text-xs font-semibold text-link">{turn.agentName}</p>
-              <p className="whitespace-pre-wrap">{turn.text}</p>
-              {turn.calls && <ToolCallList calls={turn.calls} onChanged={(callId, status, callError) => setTurns((current) => current.map((item) => item.key === turn.key ? { ...item, calls: item.calls?.map((call) => call.id === callId ? { ...call, status, error: callError } : call) } : item))} />}
-            </div>
-          ))}
-        {busy && <p role="status" className="text-muted-foreground">Working on it...</p>}
-      </div>
-
-      <form onSubmit={send} className="space-y-2 border-t bg-card p-4">
-        {error && <Alert>{error}</Alert>}
-        {note && <p className="text-xs text-muted-foreground">{note}</p>}
-        <div className="flex items-center gap-2">
-          <label htmlFor={`${id}-to`} className="shrink-0 text-xs text-muted-foreground">Send to</label>
-          <select id={`${id}-to`} value={sendTo} onChange={(event) => { setSendTo(event.target.value); setConversationId(undefined); setNote(null); }} className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm">
-            <option value="">Sekani picks the agent</option>
-            {MARKETING_AGENTS.map((agent) => <option key={agent.key} value={agent.key} disabled={!available(agent.key)}>{agent.name}{available(agent.key) ? "" : " (not connected yet)"}</option>)}
-          </select>
-        </div>
-        <Textarea ref={box} aria-label="Message to Sekani" value={message} maxLength={4000} rows={3} placeholder="Describe the job, or paste a Drive link to a video" onChange={(event) => setMessage(event.target.value)} />
-        <div className="flex items-center justify-between">
-          <Button type="button" variant="outline" disabled={!ATTACHMENTS_CONNECTED} title="Attachments are not connected yet" className="gap-1.5"><Paperclip className="size-4" /> Attach file</Button>
-          <Button type="submit" className="bg-link text-primary-foreground hover:bg-link/90" disabled={busy || !message.trim() || !connected}>Send</Button>
-        </div>
-        <p className="text-xs text-muted-foreground">{ATTACHMENTS_CONNECTED ? "" : "Attachments are not connected yet. "}Anything an agent wants to send or spend waits for a person.</p>
-      </form>
+    <SekaniFrame dock={dock} bare description="Your marketing agents">
+      <AgentChat
+        initialAgent={DEFAULT_AGENT_KEY}
+        roster={ROSTER}
+        draft={draft}
+        headerEnd={<Button variant="ghost" size="icon" aria-label="Minimise Sekani" onClick={() => dock.show(false)}><PanelRightClose className="size-4" /></Button>}
+        banner={campaignName ? <p className="border-b bg-card px-4 py-2 text-xs text-muted-foreground">Working on <span className="font-semibold text-foreground">{campaignName}</span></p> : null}
+        intro={<><p>Describe a job, or pick a task on the page.</p><p className="mt-1 text-xs text-muted-foreground">Anything an agent wants to send or spend waits for a person.</p></>}
+      />
     </SekaniFrame>
   );
 }

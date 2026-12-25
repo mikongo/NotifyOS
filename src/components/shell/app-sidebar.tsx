@@ -4,13 +4,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
-  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
   SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 import { activeNavItem, NAV_GROUPS, NAV_ITEMS } from "@/lib/navigation";
+import { type MenuUser, UserMenu } from "./user-menu";
 
 /** visibleKeys is computed on the server from the user's database roles. */
-export function AppSidebar({ visibleKeys }: { visibleKeys: string[] }) {
+export function AppSidebar({ visibleKeys, user }: { visibleKeys: string[]; user: MenuUser }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const active = activeNavItem(pathname)?.key;
@@ -36,7 +37,7 @@ export function AppSidebar({ visibleKeys }: { visibleKeys: string[] }) {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="pb-8">
         {NAV_GROUPS.map((group) => {
           const entries = items.filter((item) => item.group === group);
           if (entries.length === 0) return null;
@@ -62,6 +63,10 @@ export function AppSidebar({ visibleKeys }: { visibleKeys: string[] }) {
           );
         })}
       </SidebarContent>
+      {/* Stays at the foot; the menu fades as it scrolls underneath. */}
+      <SidebarFooter className="relative z-10 border-t border-sidebar-border bg-sidebar shadow-[0_-12px_24px_-8px_var(--sidebar)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-t before:from-sidebar before:to-transparent">
+        <UserMenu user={user} canSettings={items.some((item) => item.href === "/admin/settings")} />
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

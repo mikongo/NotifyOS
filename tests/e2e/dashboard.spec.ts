@@ -12,7 +12,7 @@ async function login(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Toggle sidebar", exact: true })).toBeVisible();
 }
 
 const money = (text: string | null) => (text ?? "").replace(/[^0-9.-]/g, "");

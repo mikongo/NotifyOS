@@ -22,3 +22,9 @@ data model does not hold, the card below shows the nearest real figure instead. 
 - Sections with tabs keep the tabs above the title, as on the approved Finance Overview.
 - Sales figures on the Executive Dashboard and Sales are KES deal values before tax. Other currencies are not
   converted. Accounting figures are on Finance and come from posted journals.
+
+## Sekani chat
+
+- Photos, camera and document attachments are shown as "Not connected yet": the agent run accepts text only. Text files
+  (.txt, .md, .csv) work, because their contents are sent as part of the message, within the 4000 character limit.
+- The microphone in the message bar turns speech into text for review before sending. It needs the OpenAI key.

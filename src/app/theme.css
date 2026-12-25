@@ -62,6 +62,13 @@
   --tone-4-dot: #ffcb52;
   --tone-4-text: #0e1b1d;
 
+  /* Sekani chat */
+  --chat-wall: #e8efec;
+  --chat-pattern: rgba(17, 51, 55, 0.07);
+  --chat-in: #ffffff;
+  --chat-out: #d3f3e4;
+  --chat-action: #0a776d;
+
   /* Chart series */
   --chart-1: #113337;
   --chart-2: #0c9185;

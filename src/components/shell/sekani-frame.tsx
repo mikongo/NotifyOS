@@ -35,17 +35,23 @@ export function useSekaniDock(storeKey: string, openByDefault: boolean) {
 }
 
 /** The panel itself: a column at the side of wide screens, and a sheet over the page on small ones. */
-export function SekaniFrame({ dock, description, floatingOpener = true, children }: { dock: ReturnType<typeof useSekaniDock>; description: string; floatingOpener?: boolean; children: ReactNode }) {
+export function SekaniFrame({ dock, description, floatingOpener = true, bare = false, children }: { dock: ReturnType<typeof useSekaniDock>; description: string; floatingOpener?: boolean; bare?: boolean; children: ReactNode }) {
+  // Once opened, the panel stays mounted when minimised, so the conversation is still there.
+  const [opened, setOpened] = useState(false);
+  useEffect(() => { if (dock.docked) setOpened(true); }, [dock.docked]);
+
   const body = (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex items-center gap-3 border-b bg-card p-4">
-        <SekaniMark className="size-9" />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">Sekani</h2>
-          <p className="text-xs text-muted-foreground">{description}</p>
+      {!bare && (
+        <div className="flex items-center gap-3 border-b bg-card p-4">
+          <SekaniMark className="size-9" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold">Sekani</h2>
+            <p className="text-xs text-muted-foreground">{description}</p>
+          </div>
+          <Button variant="ghost" size="icon" aria-label="Minimise Sekani" onClick={() => dock.show(false)}><PanelRightClose className="size-4" /></Button>
         </div>
-        <Button variant="ghost" size="icon" aria-label="Minimise Sekani" onClick={() => dock.show(false)}><PanelRightClose className="size-4" /></Button>
-      </div>
+      )}
       {children}
     </div>
   );
@@ -73,7 +79,8 @@ export function SekaniFrame({ dock, description, floatingOpener = true, children
   }
   return (
     <aside data-print-hide data-sekani={dock.docked ? "open" : "closed"} aria-label="Sekani" className={dock.docked ? "fixed inset-y-0 right-0 z-30 w-[340px] border-l" : "fixed inset-y-0 right-0 z-30 flex w-16 justify-center border-l bg-background pt-2"}>
-      {dock.docked ? body : <div>{opener}</div>}
+      {(dock.docked || opened) && <div className={dock.docked ? "h-full" : "hidden"}>{body}</div>}
+      {!dock.docked && <div>{opener}</div>}
     </aside>
   );
 }
