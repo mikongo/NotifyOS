@@ -57,6 +57,22 @@ test("the sidebar collapses to icons and remembers it", async ({ page }) => {
   await expect(page.locator('[data-slot="sidebar"][data-state="expanded"]')).toBeVisible();
 });
 
+test("each sidebar section folds away and stays folded", async ({ page }) => {
+  await login(page, "shell-admin@notify.test");
+  const heading = sidebar(page).getByRole("button", { name: "Business", exact: true });
+  await expect(async () => {
+    await heading.click();
+    await expect(heading).toHaveAttribute("aria-expanded", "false", { timeout: 3000 });
+  }).toPass();
+  await expect(sidebar(page).getByRole("link", { name: "CRM", exact: true })).toBeHidden();
+  await expect(sidebar(page).getByRole("link", { name: "People", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(heading).toHaveAttribute("aria-expanded", "false");
+  await expect(sidebar(page).getByRole("link", { name: "CRM", exact: true })).toBeHidden();
+  await heading.click();
+  await expect(sidebar(page).getByRole("link", { name: "CRM", exact: true })).toBeVisible();
+});
+
 test("global search finds real records for admins and respects permissions", async ({ page }) => {
   await login(page, "shell-admin@notify.test");
   // In dev the page can show before its script has loaded, and a key pressed then goes nowhere.

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
   SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
@@ -11,9 +13,18 @@ import { activeNavItem, NAV_GROUPS, NAV_ITEMS } from "@/lib/navigation";
 import { type MenuUser, UserMenu } from "./user-menu";
 
 /** visibleKeys is computed on the server from the user's database roles. */
-export function AppSidebar({ visibleKeys, user }: { visibleKeys: string[]; user: MenuUser }) {
+export function AppSidebar({ visibleKeys, user, closedGroups }: { visibleKeys: string[]; user: MenuUser; closedGroups: string[] }) {
   const pathname = usePathname();
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, state, isMobile } = useSidebar();
+  // The narrow icon strip has no headings, so it always shows every icon.
+  const strip = !isMobile && state === "collapsed";
+  const [closed, setClosed] = useState(closedGroups);
+  function toggle(group: string) {
+    const next = closed.includes(group) ? closed.filter((name) => name !== group) : [...closed, group];
+    setClosed(next);
+    // A cookie, so the server draws the menu the way it was left, with no jump as the page loads.
+    document.cookie = `sidebar_closed_groups=${next.join(".")}; path=/; max-age=31536000; samesite=lax`;
+  }
   const active = activeNavItem(pathname)?.key;
   const items = NAV_ITEMS.filter((item) => visibleKeys.includes(item.key));
 
@@ -41,10 +52,16 @@ export function AppSidebar({ visibleKeys, user }: { visibleKeys: string[]; user:
         {NAV_GROUPS.map((group) => {
           const entries = items.filter((item) => item.group === group);
           if (entries.length === 0) return null;
+          const open = strip || !closed.includes(group);
           return (
             <SidebarGroup key={group}>
-              <SidebarGroupLabel className="text-sidebar-foreground/60">{group}</SidebarGroupLabel>
-              <SidebarGroupContent>
+              <SidebarGroupLabel asChild className="text-sidebar-foreground/60">
+                <button type="button" aria-expanded={open} aria-controls={`nav-${group}`} disabled={strip} onClick={() => toggle(group)} className="w-full cursor-pointer justify-between hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:pointer-events-none">
+                  {group}
+                  <ChevronDown aria-hidden className={`transition-transform motion-reduce:transition-none ${open ? "" : "-rotate-90"}`} />
+                </button>
+              </SidebarGroupLabel>
+              <SidebarGroupContent id={`nav-${group}`} hidden={!open}>
                 <SidebarMenu>
                   {entries.map((item) => (
                     <SidebarMenuItem key={item.key}>

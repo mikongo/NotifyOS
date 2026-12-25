@@ -12,10 +12,12 @@ import { requireUser } from "@/lib/server/session";
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
   const visibleKeys = visibleNavKeys(user);
-  const sidebarOpen = (await cookies()).get("sidebar_state")?.value !== "false";
+  const jar = await cookies();
+  const sidebarOpen = jar.get("sidebar_state")?.value !== "false";
+  const closedGroups = jar.get("sidebar_closed_groups")?.value.split(".").filter(Boolean) ?? [];
   return (
     <SidebarProvider defaultOpen={sidebarOpen}>
-      <AppSidebar visibleKeys={visibleKeys} user={{ name: user.name, email: user.email, roles: user.roles.map((r) => r.name), mfaEnabled: user.mfaEnabled }} />
+      <AppSidebar visibleKeys={visibleKeys} closedGroups={closedGroups} user={{ name: user.name, email: user.email, roles: user.roles.map((r) => r.name), mfaEnabled: user.mfaEnabled }} />
       <SidebarInset className="min-w-0">
         <TopBar visibleKeys={visibleKeys} />
         {/* SidebarInset is already the page's <main> landmark. */}
