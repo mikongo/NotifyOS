@@ -32,7 +32,8 @@ export function isSuperAdmin(user: AuthUser) {
 }
 
 export function isAdminRole(roleName: string, rolePermissions: readonly string[] = []) {
-  return roleName === "SUPER_ADMIN" || rolePermissions.some((p) => ADMIN_PERMISSIONS.includes(p));
+  // Directors see every business page and HR records, so only a Super Admin may hand that role out.
+  return roleName === "SUPER_ADMIN" || roleName === "FOUNDER_DIRECTOR" || rolePermissions.some((p) => ADMIN_PERMISSIONS.includes(p));
 }
 
 /**

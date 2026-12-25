@@ -1,8 +1,8 @@
 import type { CampaignStatus, ContentStatus, PrismaClient } from "@prisma/client";
 import { audit } from "./audit";
-import { badRequest, conflict, notFound } from "./errors";
+import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { dec } from "./ledger";
-import type { AuthUser } from "./rbac";
+import { hasPermission, type AuthUser } from "./rbac";
 
 const person = { select: { id: true, email: true, name: true } } as const;
 
@@ -81,7 +81,13 @@ export function listContent(db: PrismaClient) {
   });
 }
 
+/** Marking content Published is the approval step, so it needs its own permission. */
+function assertMayPublish(actor: AuthUser) {
+  if (!hasPermission(actor, "marketing.approve")) throw forbidden("Only someone who approves marketing content can mark it Published");
+}
+
 export async function createContent(db: PrismaClient, actor: AuthUser, input: ContentInput) {
+  if (input.status === "PUBLISHED") assertMayPublish(actor);
   if (input.campaignId && !await db.campaign.findUnique({ where: { id: input.campaignId }, select: { id: true } })) throw badRequest("That campaign does not exist");
   return db.$transaction(async (tx) => {
     const created = await tx.contentItem.create({ data: { ...input, ownerId: input.ownerId ?? actor.id } });
@@ -92,8 +98,10 @@ export async function createContent(db: PrismaClient, actor: AuthUser, input: Co
 
 export async function updateContent(db: PrismaClient, actor: AuthUser, id: string, input: Partial<ContentInput>) {
   if (input.status === "SCHEDULED" || input.status === "PUBLISHED") {
-    const existing = await db.contentItem.findUnique({ where: { id }, select: { publishDate: true } });
+    const existing = await db.contentItem.findUnique({ where: { id }, select: { publishDate: true, status: true } });
     if (!existing) throw notFound("Content not found");
+    // Editing something already published is not publishing it again.
+    if (input.status === "PUBLISHED" && existing.status !== "PUBLISHED") assertMayPublish(actor);
     if (!(input.publishDate ?? existing.publishDate)) throw conflict("Set a publish date first");
   }
   return db.$transaction(async (tx) => {

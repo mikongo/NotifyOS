@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Alert, Field } from "@/components/forms";
-import { Button } from "@/components/ui/button";
+import { AuthButton, AuthField } from "@/components/auth/auth-fields";
+import { Alert } from "@/components/forms";
 import { api } from "@/lib/client/api";
 
 export function InviteForm() {
@@ -42,10 +42,10 @@ export function InviteForm() {
   return (
     <form method="post" onSubmit={submit} className="space-y-3">
       {error && <Alert>{error}</Alert>}
-      <Field label="Your name" name="name" autoComplete="name" />
-      <Field label="New password (at least 12 characters)" name="password" type="password" autoComplete="new-password" minLength={12} required />
-      <Field label="Confirm password" name="confirm" type="password" autoComplete="new-password" required />
-      <Button type="submit" disabled={busy} className="w-full">{busy ? "Saving..." : "Set password"}</Button>
+      <AuthField label="Your name" name="name" autoComplete="name" />
+      <AuthField label="New password (at least 12 characters)" name="password" type="password" autoComplete="new-password" minLength={12} required />
+      <AuthField label="Confirm password" name="confirm" type="password" autoComplete="new-password" required />
+      <AuthButton type="submit" disabled={busy}>{busy ? "Saving..." : "Set password"}</AuthButton>
     </form>
   );
 }

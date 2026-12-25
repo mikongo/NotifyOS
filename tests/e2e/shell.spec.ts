@@ -5,9 +5,9 @@ import { E2E_PASSWORD } from "./global-setup";
 async function login(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Toggle sidebar", exact: true })).toBeVisible();
 }
 
 const sidebar = (page: Page) => page.locator('[data-sidebar="sidebar"]');
@@ -19,14 +19,14 @@ test("Super Admin sees every module, and each page opens", async ({ page }) => {
     await expect(sidebar(page).getByRole("link", { name: item.label, exact: true })).toBeVisible();
     const response = await page.goto(item.href);
     expect(response?.status(), item.href).toBe(200);
-    if (item.key !== "home") await expect(page.getByRole("heading", { level: 1, name: item.label })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: item.label })).toBeVisible();
     if (!item.built) await expect(page.getByText("Not built yet")).toBeVisible();
   }
 });
 
 test("the sidebar only shows what the role allows, and hidden pages stay blocked", async ({ page }) => {
   await login(page, "shell-member@notify.test");
-  const expected = ["Home", "Projects", "Documents", "Tasks & Calendar"];
+  const expected = ["Projects", "Documents", "Tasks & Calendar"];
   const labels = (await sidebar(page).getByRole("link").allInnerTexts()).map((text) => text.split("\n")[0].trim());
   expect(labels.slice(1)).toEqual(expected); // the first link is the logo
 
@@ -36,7 +36,7 @@ test("the sidebar only shows what the role allows, and hidden pages stay blocked
   }
 });
 
-test("HR is the only non-admin role that reaches People", async ({ page }) => {
+test("HR reaches People and not Finance", async ({ page }) => {
   await login(page, "shell-hr@notify.test");
   await sidebar(page).getByRole("link", { name: "People" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
@@ -57,6 +57,22 @@ test("the sidebar collapses to icons and remembers it", async ({ page }) => {
   await expect(page.locator('[data-slot="sidebar"][data-state="expanded"]')).toBeVisible();
 });
 
+test("each sidebar section folds away and stays folded", async ({ page }) => {
+  await login(page, "shell-admin@notify.test");
+  const heading = sidebar(page).getByRole("button", { name: "Business", exact: true });
+  await expect(async () => {
+    await heading.click();
+    await expect(heading).toHaveAttribute("aria-expanded", "false", { timeout: 3000 });
+  }).toPass();
+  await expect(sidebar(page).getByRole("link", { name: "CRM", exact: true })).toBeHidden();
+  await expect(sidebar(page).getByRole("link", { name: "People", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(heading).toHaveAttribute("aria-expanded", "false");
+  await expect(sidebar(page).getByRole("link", { name: "CRM", exact: true })).toBeHidden();
+  await heading.click();
+  await expect(sidebar(page).getByRole("link", { name: "CRM", exact: true })).toBeVisible();
+});
+
 test("global search finds real records for admins and respects permissions", async ({ page }) => {
   await login(page, "shell-admin@notify.test");
   // In dev the page can show before its script has loaded, and a key pressed then goes nowhere.
@@ -69,7 +85,7 @@ test("global search finds real records for admins and respects permissions", asy
   await page.getByRole("option", { name: /shell-hr@notify\.test/ }).click();
   await expect(page).toHaveURL(/\/admin\/users/);
 
-  const context = await page.context().browser()!.newContext({ baseURL: "http://localhost:3100" });
+  const context = await page.context().browser()!.newContext({ baseURL: "http://localhost:3101" });
   const memberPage = await context.newPage();
   await login(memberPage, "shell-member@notify.test");
   const denied = await memberPage.request.get("/api/v1/search?q=shell-hr");
@@ -81,17 +97,17 @@ test("global search finds real records for admins and respects permissions", asy
 });
 
 test("a role change produces a notification that can be read", async ({ browser }) => {
-  const adminContext = await browser.newContext({ baseURL: "http://localhost:3100" });
+  const adminContext = await browser.newContext({ baseURL: "http://localhost:3101" });
   const admin = await adminContext.newPage();
   await login(admin, "shell-admin@notify.test");
   await admin.goto("/admin/users");
   const row = admin.getByTestId("user-shell-member@notify.test");
   await row.getByRole("button", { name: "Edit roles" }).click();
-  await admin.getByRole("dialog").getByLabel("MARKETING").check();
+  await admin.getByRole("dialog").getByLabel("MARKETING", { exact: true }).check();
   await admin.getByRole("button", { name: "Save roles" }).click();
   await expect(row).toContainText("MARKETING");
 
-  const memberContext = await browser.newContext({ baseURL: "http://localhost:3100" });
+  const memberContext = await browser.newContext({ baseURL: "http://localhost:3101" });
   const member = await memberContext.newPage();
   await login(member, "shell-member@notify.test");
   await expect(member.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
@@ -105,7 +121,7 @@ test("a role change produces a notification that can be read", async ({ browser 
   expect((await adminView.json()).data.items.map((n: { title: string }) => n.title)).not.toContain("Your roles changed");
 
   await row.getByRole("button", { name: "Edit roles" }).click();
-  await admin.getByRole("dialog").getByLabel("MARKETING").uncheck();
+  await admin.getByRole("dialog").getByLabel("MARKETING", { exact: true }).uncheck();
   await admin.getByRole("button", { name: "Save roles" }).click();
   await adminContext.close();
   await memberContext.close();
@@ -113,9 +129,9 @@ test("a role change produces a notification that can be read", async ({ browser 
 
 test("the AI panel talks to the agents, and is hidden from roles without them", async ({ page, browser }) => {
   await login(page, "shell-admin@notify.test");
-  const panel = page.getByRole("dialog");
+  const panel = page.getByRole("complementary", { name: "Sekani" });
   await expect(async () => {
-    await page.getByRole("button", { name: "Ask Sekani" }).click();
+    await page.getByRole("button", { name: "Open Sekani" }).click();
     await expect(panel).toBeVisible({ timeout: 3000 });
   }).toPass();
   await expect(panel.getByLabel("Agent", { exact: true })).toHaveValue("guide");
@@ -123,13 +139,26 @@ test("the AI panel talks to the agents, and is hidden from roles without them", 
   await panel.getByLabel("Message to Sekani").fill("Hello from the panel");
   await panel.getByRole("button", { name: "Send" }).click();
   await expect(panel.getByTestId("turn-agent")).toContainText("Stub reply to: Hello from the panel");
+  // The agent for a task is picked from the list of chats.
+  await panel.getByRole("button", { name: "Choose an agent" }).click();
+  await panel.getByRole("list", { name: "Agents" }).getByRole("button", { name: "Finance", exact: true }).click();
+  await expect(panel.getByLabel("Agent", { exact: true })).toHaveValue("finance");
 
-  const context = await browser.newContext({ baseURL: "http://localhost:3100" });
+  const context = await browser.newContext({ baseURL: "http://localhost:3101" });
   const member = await context.newPage();
   await login(member, "shell-member@notify.test");
   await expect(member.getByRole("button", { name: "Ask Sekani" })).toHaveCount(0);
   await expect(member.getByTestId("voice-toggle")).toHaveCount(0);
   await context.close();
+});
+
+test("the app can be installed: a manifest with icons, and a menu entry", async ({ page }) => {
+  await login(page, "shell-admin@notify.test");
+  const manifest = await (await page.request.get("/manifest.webmanifest")).json();
+  expect(manifest.display).toBe("standalone");
+  for (const icon of manifest.icons) expect((await page.request.get(icon.src)).status(), icon.src).toBe(200);
+  await page.getByRole("button", { name: "User menu" }).click();
+  await expect(page.getByRole("menuitem", { name: /Install app/ })).toBeVisible();
 });
 
 test("integrations show presence only, never values", async ({ page }) => {
@@ -201,7 +230,7 @@ test("after signing in, the welcome intro plays once and opens Sekani", async ({
   await page.addInitScript(() => { (window as unknown as { __SEKANI_WELCOME_FORCE: boolean }).__SEKANI_WELCOME_FORCE = true; });
   await page.goto("/login");
   await page.getByLabel("Email").fill("shell-admin@notify.test");
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
   const intro = page.getByTestId("sekani-welcome");

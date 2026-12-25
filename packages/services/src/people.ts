@@ -136,3 +136,35 @@ export async function decideLeave(db: PrismaClient, actor: AuthUser, id: string,
     await audit(tx, { actorId: actor.id, action: `leave.${input.approved ? "approve" : "reject"}`, entity: "LeaveRequest", entityId: id });
   });
 }
+
+/** Head counts and dates for the People landing page: no salary, identifiers or reasons for leave. */
+export async function peopleOverview(db: PrismaClient, actor: AuthUser, now = new Date()) {
+  requireHr(actor, "hr.read");
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const quarter = (back: number) => new Date(Date.UTC(now.getUTCFullYear(), (Math.floor(now.getUTCMonth() / 3) - back) * 3, 1));
+  const [employees, leave] = await Promise.all([
+    db.employee.findMany({ select: { id: true, fullName: true, department: true, startDate: true, endDate: true, status: true, createdAt: true } }),
+    db.leaveRequest.findMany({
+      where: { OR: [{ status: "PENDING" }, { status: "APPROVED", endDate: { gte: today } }] }, orderBy: { startDate: "asc" },
+      select: { id: true, status: true, startDate: true, endDate: true, employee: { select: { id: true, fullName: true } } },
+    }),
+  ]);
+  const team = employees.filter((e) => e.status !== "TERMINATED");
+  const joined = (e: (typeof employees)[number]) => e.startDate ?? e.createdAt;
+  const departments = new Map<string, number>();
+  for (const e of team) departments.set(e.department || "Not recorded", (departments.get(e.department || "Not recorded") ?? 0) + 1);
+  const approved = leave.filter((row) => row.status === "APPROVED");
+  return {
+    team: team.length,
+    awayToday: new Set(approved.filter((row) => row.startDate <= today).map((row) => row.employee.id)).size,
+    requests: leave.filter((row) => row.status === "PENDING").map((row) => ({ id: row.id, name: row.employee.fullName, from: row.startDate, to: row.endDate })),
+    joinedThisQuarter: team.filter((e) => joined(e) >= quarter(0)).length,
+    byQuarter: [3, 2, 1, 0].map((back) => {
+      const end = quarter(back - 1);
+      return { label: `Q${Math.floor(quarter(back).getUTCMonth() / 3) + 1} ${quarter(back).getUTCFullYear()}`, count: employees.filter((e) => joined(e) < end && (!e.endDate || e.endDate >= end)).length };
+    }),
+    joiners: [...team].sort((a, b) => joined(b).getTime() - joined(a).getTime()).slice(0, 4).map((e) => ({ id: e.id, name: e.fullName, date: joined(e) })),
+    upcoming: approved.slice(0, 5).map((row) => ({ id: row.id, employeeId: row.employee.id, name: row.employee.fullName, from: row.startDate, to: row.endDate })),
+    departments: [...departments].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
+  };
+}

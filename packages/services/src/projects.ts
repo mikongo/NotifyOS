@@ -263,7 +263,7 @@ export async function calendarItems(db: PrismaClient, user: AuthUser, input: { f
     can("partnerships.read") ? db.partner.findMany({ where: { nextFollowUpAt: range, archivedAt: null }, take: 200, select: { id: true, name: true, nextFollowUpAt: true } }) : [],
   ]);
   const items: CalendarItem[] = [
-    ...tasks.map((t) => ({ key: `task-${t.id}`, kind: "Task" as const, title: t.title, date: t.dueDate!, href: t.projectId ? `/projects/${t.projectId}` : "/tasks", done: t.status === "DONE" })),
+    ...tasks.map((t) => ({ key: `task-${t.id}`, kind: "Task" as const, title: t.title, date: t.dueDate!, href: t.projectId ? `/projects/${t.projectId}` : "/tasks/my", done: t.status === "DONE" })),
     ...milestones.map((m) => ({ key: `milestone-${m.id}`, kind: "Milestone" as const, title: m.name, date: m.dueDate!, href: `/projects/${m.projectId}`, done: !!m.completedAt })),
     ...activities.map((a) => ({ key: `activity-${a.id}`, kind: "Follow-up" as const, title: a.subject, date: a.dueAt!, href: "/crm/activities?open=1", done: !!a.completedAt })),
     ...events.map((e) => ({ key: `event-${e.id}`, kind: "Event" as const, title: e.title, date: e.startsAt, endsAt: e.endsAt })),

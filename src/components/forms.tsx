@@ -21,23 +21,11 @@ export function Alert({ tone = "error", children }: { tone?: "error" | "info"; c
   );
 }
 
-export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-primary p-4">
-      <div className="w-full max-w-sm rounded-xl bg-card p-6 shadow-lg">
-        <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">Notify OS</p>
-        <h1 className="mt-1 mb-5 text-xl font-semibold">{title}</h1>
-        {children}
-      </div>
-    </main>
-  );
-}
-
 export function PageHeader({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+        <h1 className="text-[28px] leading-tight font-semibold sm:text-[34px]">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
       {children}

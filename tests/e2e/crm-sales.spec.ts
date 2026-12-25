@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "./global-setup";
 
-const BASE = "http://localhost:3100";
+const BASE = "http://localhost:3101";
 const SELLER = "shell-sales@notify.test";
 const FINANCE = "shell-finance@notify.test";
 const ADMIN = "shell-admin@notify.test";
@@ -11,9 +11,9 @@ const ORIGIN = { Origin: BASE };
 async function login(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
 }
 
 async function session(browser: Browser, email: string) {
@@ -28,7 +28,7 @@ const dialog = (page: Page) => page.getByRole("dialog");
 test.describe.serial("CRM to invoice", () => {
   test("creates an organisation, catches a duplicate, and creates it on confirmation", async ({ page }) => {
     await login(page, SELLER);
-    await page.goto("/crm");
+    await page.goto("/crm/organisations");
     await page.getByRole("button", { name: "New organisation" }).click();
     await dialog(page).getByLabel("Name").fill("Savanna Traders Ltd");
     await dialog(page).getByLabel("Website or domain").fill("https://www.savanna.co.ke/");
@@ -48,7 +48,7 @@ test.describe.serial("CRM to invoice", () => {
 
   test("adds a contact on the organisation page, and search finds it", async ({ page }) => {
     await login(page, SELLER);
-    await page.goto("/crm");
+    await page.goto("/crm/organisations");
     await page.getByRole("link", { name: "Savanna Traders Ltd" }).click();
     await page.getByRole("button", { name: "New contact" }).click();
     await dialog(page).getByLabel("Name").fill("Amina Otieno");
@@ -81,7 +81,7 @@ test.describe.serial("CRM to invoice", () => {
   test("all six stages fit on a laptop screen without scrolling", async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await login(page, SELLER);
-    await page.goto("/sales");
+    await page.goto("/sales/pipeline");
     const board = page.getByTestId("kanban");
     await expect(page.getByTestId("column-LOST")).toBeVisible();
     expect(await board.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
@@ -89,7 +89,7 @@ test.describe.serial("CRM to invoice", () => {
 
   test("drags a deal across the Kanban board", async ({ page }) => {
     await login(page, SELLER);
-    await page.goto("/sales");
+    await page.goto("/sales/pipeline");
     await page.getByRole("button", { name: "New deal" }).click();
     await dialog(page).getByLabel("Organisation").selectOption({ label: "Savanna Traders Ltd" });
     await dialog(page).getByLabel("Title").fill("Warehouse system");
@@ -109,7 +109,7 @@ test.describe.serial("CRM to invoice", () => {
 
   test("moves a deal with the menu instead of dragging, and losing it asks why", async ({ page }) => {
     await login(page, SELLER);
-    await page.goto("/sales");
+    await page.goto("/sales/pipeline");
     await page.getByRole("button", { name: "New deal" }).click();
     await dialog(page).getByLabel("Organisation").selectOption({ label: "Savanna Traders Ltd" });
     await dialog(page).getByLabel("Title").fill("Doomed deal");
@@ -123,7 +123,7 @@ test.describe.serial("CRM to invoice", () => {
 
   test("winning creates the client, project and an invoice that needs someone else's approval", async ({ browser }) => {
     const seller = await session(browser, SELLER);
-    await seller.page.goto("/sales");
+    await seller.page.goto("/sales/pipeline");
     await seller.page.getByLabel("Move Warehouse system").selectOption("WON");
     await expect(dialog(seller.page)).toContainText("Send that invoice for approval by someone other than you");
     await dialog(seller.page).getByRole("button", { name: "Mark as won" }).click();
@@ -138,7 +138,7 @@ test.describe.serial("CRM to invoice", () => {
     await expect(results).toContainText("Pending approval");
     await expect(results).toContainText(/INV-\d{4}-[0-9]{5}/);
 
-    await seller.page.goto("/crm");
+    await seller.page.goto("/crm/organisations");
     await expect(seller.page.getByTestId("organisation-Savanna Traders Ltd")).toContainText("Client");
 
     // The seller's role cannot open approvals at all.
@@ -152,7 +152,7 @@ test.describe.serial("CRM to invoice", () => {
     await pending.getByRole("button", { name: "Approve" }).click();
     await expect(finance.page.getByTestId("approval-decided").filter({ hasText: "KES 1,160.58" })).toContainText("Approved");
 
-    await seller.page.goto("/sales");
+    await seller.page.goto("/sales/pipeline");
     await seller.page.getByRole("link", { name: "Warehouse system" }).click();
     await expect(seller.page.getByTestId("won-results")).toContainText("Issued");
     await seller.context.close();
@@ -161,7 +161,7 @@ test.describe.serial("CRM to invoice", () => {
 
   test("a Super Admin cannot approve their own win, and rejection can be resubmitted", async ({ browser }) => {
     const admin = await session(browser, ADMIN);
-    await admin.page.goto("/sales");
+    await admin.page.goto("/sales/pipeline");
     await admin.page.getByLabel("Move Rift Valley Foods deal").selectOption("WON");
     await dialog(admin.page).getByRole("button", { name: "Mark as won" }).click();
     await expect(admin.page.getByTestId("column-WON").getByTestId("deal-Rift Valley Foods deal")).toBeVisible();
@@ -190,7 +190,7 @@ test.describe.serial("CRM to invoice", () => {
 
   test("quotations calculate on the server, and forecast shows real figures", async ({ page }) => {
     await login(page, SELLER);
-    await page.goto("/sales");
+    await page.goto("/sales/pipeline");
     await page.getByRole("button", { name: "New deal" }).click();
     await dialog(page).getByLabel("Organisation").selectOption({ label: "Savanna Traders Ltd" });
     await dialog(page).getByLabel("Title").fill("Quoted deal");
@@ -241,7 +241,7 @@ test.describe.serial("CRM to invoice", () => {
 
     // Finance can read CRM but not change it, and the buttons follow.
     const finance = await session(browser, FINANCE);
-    await finance.page.goto("/crm");
+    await finance.page.goto("/crm/organisations");
     await expect(finance.page.getByTestId("organisation-Savanna Traders Ltd")).toBeVisible();
     await expect(finance.page.getByRole("button", { name: "New organisation" })).toHaveCount(0);
     expect((await finance.page.request.post("/api/v1/organisations", { data: { name: "Nope" }, headers: ORIGIN })).status()).toBe(403);

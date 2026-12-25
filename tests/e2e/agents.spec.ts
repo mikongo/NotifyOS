@@ -8,20 +8,20 @@ const FINANCE = "shell-finance@notify.test";
 const ADMIN = "shell-admin@notify.test";
 const SALES = "shell-sales@notify.test";
 const MEMBER = "shell-member@notify.test";
-const ORIGIN = { Origin: "http://localhost:3100" };
+const ORIGIN = { Origin: "http://localhost:3101" };
 const prisma = new PrismaClient();
 test.afterAll(() => prisma.$disconnect());
 
 async function login(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "User menu" })).toBeVisible();
 }
 
 async function asUser(browser: Browser, email: string) {
-  const context = await browser.newContext({ baseURL: "http://localhost:3100" });
+  const context = await browser.newContext({ baseURL: "http://localhost:3101" });
   const page = await context.newPage();
   await login(page, email);
   return { page, close: () => context.close() };
@@ -52,7 +52,7 @@ test("a level 2 action runs for the person, and shows what happened", async ({ p
   const title = `Agent task ${Date.now()}`;
   const chat = await ask(page, "crm", `Please make a task called ${title}`);
   await expect(chat.getByTestId("tool-call").filter({ hasText: "create task" })).toHaveAttribute("data-status", "EXECUTED");
-  await page.goto("/tasks");
+  await page.goto("/tasks/my");
   await expect(page.getByText(title).first()).toBeVisible();
 });
 
@@ -141,7 +141,7 @@ test("someone with agents but not management cannot edit agents or see everyone'
 test.describe("voice, with a fake microphone", () => {
   test("the mic is on every page, shows its states, and a spoken change waits for a press", async ({ page }) => {
     await login(page, SALES);
-    await page.goto("/crm");
+    await page.goto("/crm/organisations");
     await page.getByTestId("voice-toggle").click();
     const panel = page.getByTestId("voice-panel");
     await expect(panel.getByTestId("voice-status")).toContainText("Press the microphone");
@@ -171,7 +171,7 @@ test.describe("voice, with a fake microphone", () => {
         return stream;
       };
     });
-    await page.goto("/crm");
+    await page.goto("/crm/organisations");
     await page.getByTestId("voice-toggle").click();
     const panel = page.getByTestId("voice-panel");
     await panel.getByRole("button", { name: "Start talking" }).click();
@@ -190,7 +190,7 @@ test("a blocked microphone explains itself, and typing still works", async ({ pa
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("Denied", "NotAllowedError"); };
   });
-  await page.goto("/crm");
+  await page.goto("/crm/organisations");
   await page.getByTestId("voice-toggle").click();
   const panel = page.getByTestId("voice-panel");
   await panel.getByRole("button", { name: "Start talking" }).click();

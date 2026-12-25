@@ -3,6 +3,11 @@ import { listDocuments, searchDocuments } from "@services/documents";
 import { listRoles } from "@services/identity";
 import { hasPermission } from "@services/rbac";
 import { PageHeader } from "@/components/forms";
+import { Panel } from "@/components/landing/cards";
+import { ChartPanel, MINT, RingPanel, Row, TopCards } from "@/components/landing/landing";
+import { ShortList } from "@/components/landing/list-card";
+import { ProgressList } from "@/components/landing/progress-list";
+import { documentsOverview } from "@services/overviews";
 import { EmptyRow } from "@/components/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,14 +30,35 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   const params = await searchParams;
   const q = params.q?.trim().slice(0, 200) || "";
   const canWrite = hasPermission(user, "documents.write");
-  const [documents, roles, search] = await Promise.all([
-    listDocuments(db, user), canWrite ? listRoles(db) : [], q.length >= 2 ? searchDocuments(db, user, { query: q }) : null,
+  const [documents, roles, search, data] = await Promise.all([
+    listDocuments(db, user), canWrite ? listRoles(db) : [], q.length >= 2 ? searchDocuments(db, user, { query: q }) : null, documentsOverview(db, user),
   ]);
   return (
     <section className="space-y-4">
-      <PageHeader title="Documents" description="Secure files and a searchable knowledge base.">
+      <PageHeader title="Documents" description={data.total === 0 ? "Upload a file to start the knowledge base." : `${data.addedThisMonth} added this month.`}>
         {canWrite && <UploadDocument roles={roles.map((r) => ({ id: r.id, name: r.name }))} />}
       </PageHeader>
+      <div className="space-y-[14px]">
+        <TopCards cards={[
+          { label: "Documents", value: data.total, note: "you can open" },
+          { label: "Added this month", value: data.addedThisMonth, note: "documents" },
+          { label: "Could not be read", value: data.unreadable, note: "not searchable" },
+          { label: "My uploads", value: data.mine, note: "documents" },
+        ]} />
+        <Row>
+          <ChartPanel title="Added each month" rows={data.byMonth.map((m) => ({ label: m.label, value: m.count }))} />
+          <Panel title="Most updated" className={MINT}>
+            <ProgressList empty="No documents yet." rows={data.mostUpdated.map((row) => ({ key: row.id, label: row.title, value: `${row.versions} version${row.versions === 1 ? "" : "s"}`, share: row.versions / Math.max(1, data.mostUpdated[0]?.versions ?? 1) }))} />
+          </Panel>
+        </Row>
+        <Row>
+          <Panel title="Recent" className="lg:col-span-2">
+            <ShortList empty="No documents yet." rows={data.recent.map((row) => ({ key: row.id, mark: true, title: row.title, note: row.category ?? "No category", end: formatDate(row.updatedAt), href: `/documents/${row.id}` }))} />
+          </Panel>
+          <RingPanel title="Documents by category" total={String(data.total)} caption="documents" empty="No documents yet." rows={data.categories.map((row) => ({ label: row.label, value: row.count }))} />
+        </Row>
+      </div>
+      <h2 className="pt-2 text-base font-semibold">All documents</h2>
       <form className="flex max-w-xl gap-2">
         <Input name="q" defaultValue={q} placeholder="Search inside documents" aria-label="Search inside documents" />
         <Button type="submit" variant="outline">Search</Button>

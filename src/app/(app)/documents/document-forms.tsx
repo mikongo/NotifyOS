@@ -9,12 +9,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, fieldErrors } from "@/lib/client/api";
+import { holdIdle } from "@/lib/client/busy";
 
 type Role = { id: string; name: string };
 const ACCEPT = ".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg";
 
 async function send(url: string, form: FormData) {
-  const response = await fetch(url, { method: "POST", body: form });
+  const release = holdIdle();
+  const response = await fetch(url, { method: "POST", body: form }).finally(release);
   if (response.ok) return response.json();
   const json = await response.json().catch(() => null);
   throw new ApiError(json?.error?.code ?? "error", json?.error?.message ?? "The upload failed", json?.error?.details);

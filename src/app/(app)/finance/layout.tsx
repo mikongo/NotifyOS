@@ -7,11 +7,11 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
   await requireUser("finance.read");
   return (
     <section>
-      <PageHeader title="Finance" description="Double-entry accounting in KES. Posted journals are never edited, only reversed." />
       <SectionNav
         label="Finance sections"
         items={[
-          { href: "/finance", label: "Reports", exact: true },
+          { href: "/finance", label: "Overview", exact: true },
+          { href: "/finance/reports", label: "Reports" },
           { href: "/finance/invoices", label: "Invoices" },
           { href: "/finance/payments", label: "Payments" },
           { href: "/finance/expenses", label: "Expenses" },
@@ -23,6 +23,7 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
           { href: "/finance/settings", label: "Settings" },
         ]}
       />
+      <PageHeader title="Finance" description="Double-entry accounting in KES. Posted journals are never edited, only reversed." />
       {children}
     </section>
   );

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
-import { SekaniMark } from "./sekani-mark";
 
 type CheckInTask = { id: string; title: string; dueDate: string; project: string | null; when?: "today" | "tomorrow" };
 export type CheckIn = {
@@ -48,10 +47,9 @@ export function SekaniCheckIn({ onSuggest, disabled }: { onSuggest: (text: strin
   }
 
   return (
-    <div className="flex h-full flex-col justify-center gap-4 p-2" data-testid="sekani-check-in">
-      <div className="flex gap-2.5">
-        <SekaniMark className="size-9" />
-        <div className="min-w-0 flex-1 space-y-1.5 rounded-2xl rounded-tl-md bg-muted px-3.5 py-2.5 text-sm">
+    <div className="space-y-2" data-testid="sekani-check-in">
+      <div className="mr-8">
+        <div className="w-fit max-w-full space-y-1.5 rounded-2xl rounded-tl-sm bg-(--chat-in) px-3 py-2 text-sm shadow-xs">
           {!checkIn && !failed && <p className="text-muted-foreground" role="status">Checking in...</p>}
           {failed && <p>Hi, I&apos;m Sekani. Ask for a briefing, or about any part of Notify OS.</p>}
           {checkIn && (
@@ -63,14 +61,14 @@ export function SekaniCheckIn({ onSuggest, disabled }: { onSuggest: (text: strin
         </div>
       </div>
       {checkIn && checkIn.suggestions.length > 0 && (
-        <div className="flex flex-wrap gap-2 pl-11" aria-label="Suggestions">
+        <div className="flex flex-wrap gap-2" aria-label="Suggestions">
           {checkIn.suggestions.map((text) => (
             <button
               key={text}
               type="button"
               disabled={disabled}
               onClick={() => onSuggest(text)}
-              className="rounded-full border border-input bg-background px-3 py-1.5 text-xs transition-colors hover:bg-accent disabled:opacity-50"
+              className="rounded-full border border-input bg-(--chat-in) px-3 py-1.5 text-xs transition-colors hover:bg-accent disabled:opacity-50"
             >
               {text}
             </button>

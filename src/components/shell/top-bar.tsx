@@ -2,29 +2,21 @@
 
 import { usePathname } from "next/navigation";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { activeNavItem } from "@/lib/navigation";
 import { AiPanel } from "./ai-panel";
 import { GlobalSearch } from "./global-search";
 import { NotificationCentre } from "./notification-centre";
-import { UserMenu } from "./user-menu";
 
-type Props = {
-  visibleKeys: string[];
-  user: { name: string | null; email: string; roles: string[] };
-};
-
-export function TopBar({ visibleKeys, user }: Props) {
+/** No header bar: just the controls, on the page background. */
+export function TopBar({ visibleKeys }: { visibleKeys: string[] }) {
   const pathname = usePathname();
-  const title = pathname === "/account" ? "Account" : activeNavItem(pathname)?.label;
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-4">
+    <header className="flex shrink-0 items-center gap-2 px-3 pt-3 sm:px-5">
       <SidebarTrigger aria-label="Toggle sidebar" />
-      <span className="hidden truncate text-sm font-medium md:block">{title}</span>
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         <GlobalSearch visibleKeys={visibleKeys} />
-        {visibleKeys.includes("ai") && <AiPanel />}
         <NotificationCentre />
-        <UserMenu {...user} />
+        {/* Marketing has its own Sekani panel, and the Sekani page is the chat already. */}
+        {visibleKeys.includes("ai") && !/^\/(marketing|ai)(\/|$)/.test(pathname) && <AiPanel />}
       </div>
     </header>
   );

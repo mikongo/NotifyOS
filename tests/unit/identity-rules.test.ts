@@ -31,7 +31,8 @@ describe("role assignment", () => {
   it("keeps HR permissions away from every role except HR and Super Admin", () => {
     for (const [role, permissions] of Object.entries(ROLE_PERMISSIONS)) {
       if (role === "HR" || role === "SUPER_ADMIN") continue;
-      expect(permissions.some((p) => p.startsWith("hr.")), role).toBe(false);
+      // Directors may read HR records, and nothing more.
+      expect(permissions.filter((p) => p.startsWith("hr.")), role).toEqual(role === "FOUNDER_DIRECTOR" ? ["hr.read"] : []);
     }
   });
 });

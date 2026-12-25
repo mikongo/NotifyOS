@@ -53,7 +53,7 @@ export function ArchiveOrganisation({ id }: { id: string }) {
           if (!window.confirm("Archive this organisation? It will disappear from lists.")) return;
           try {
             await api(`/api/v1/organisations/${id}`, { method: "DELETE" });
-            router.push("/crm");
+            router.push("/crm/organisations");
             router.refresh();
           } catch (err) {
             setError(err instanceof Error ? err.message : "Could not archive");

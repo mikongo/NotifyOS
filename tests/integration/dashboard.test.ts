@@ -243,13 +243,15 @@ describe("what each role receives", () => {
     expect(JSON.stringify(seller)).not.toContain("12345.67");
 
     const marketer = await data(["MARKETING"], "marketer@example.test");
-    expect(marketer).toMatchObject({ finance: null, sales: null, projects: null });
+    expect(marketer).toMatchObject({ finance: null, projects: null });
+    expect(marketer.sales).not.toBeNull();
+    expect(JSON.stringify(marketer)).not.toContain("12345.67");
     expect(marketer.attention.campaigns).toBe(0);
     expect(marketer.attention.approvals).toBeNull();
 
     const founder = await data(["FOUNDER_DIRECTOR"], "founder@example.test");
     expect(founder.finance?.revenue).toBe("12345.67");
-    expect(founder.attention.pendingLeave).toBeNull();
+    expect(founder.attention.pendingLeave).toBe(0);
 
     const root = await data(["SUPER_ADMIN"], "root@example.test");
     expect(root.attention.pendingLeave).toBe(0);
