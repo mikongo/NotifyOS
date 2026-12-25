@@ -3,10 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  serverExternalPackages: ["@node-rs/argon2", "@prisma/client", "qrcode", "mammoth", "unpdf", "pdfkit", "pptxgenjs"],
+  serverExternalPackages: ["@node-rs/argon2", "@prisma/client", "qrcode", "mammoth", "unpdf"],
   // Read from disk when a document is made, so the build has to be told to ship them.
   outputFileTracingIncludes: {
-    "/api/v1/**": ["./assets/letterhead-logo.jpeg", "./node_modules/@fontsource/gelasio/files/gelasio-latin-{400,700}-normal.woff", "./node_modules/pdfkit/js/data/**"],
+    "/api/v1/**": ["./assets/letterhead-logo.jpeg", "./node_modules/@fontsource/gelasio/files/gelasio-latin-{400,700}-normal.woff"],
   },
   async headers() {
     return [{
