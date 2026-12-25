@@ -3,6 +3,7 @@ import { hasPermission } from "@services/rbac";
 import { listQuotations, openOpportunityOptions, salesReferenceData } from "@services/sales";
 import { EmptyRow } from "@/components/list-controls";
 import { Badge } from "@/components/ui/badge";
+import { DownloadLink } from "@/components/download-link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatMoney, titleCase, toClient } from "@/lib/format";
 import { db } from "@/lib/server/db";
@@ -39,7 +40,12 @@ export default async function QuotationsPage() {
                 <TableCell className="font-medium">{formatMoney(row.total, row.currency)}</TableCell>
                 <TableCell>{formatDate(row.validUntil)}</TableCell>
                 <TableCell><Badge variant="outline">{titleCase(row.status)}</Badge></TableCell>
-                <TableCell>{canWrite && <StatusButtons url={`/api/v1/quotations/${row.id}`} status={row.status} canDelete />}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <DownloadLink href={`/api/v1/quotations/${row.id}/pdf`} label={`Download ${row.number} as PDF`} />
+                    {canWrite && <StatusButtons url={`/api/v1/quotations/${row.id}`} status={row.status} canDelete />}
+                  </div>
+                </TableCell>
               </TableRow>
             ))}
             {items.length === 0 && <EmptyRow colSpan={8}>No quotations yet.</EmptyRow>}

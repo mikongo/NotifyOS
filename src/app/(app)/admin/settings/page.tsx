@@ -47,6 +47,7 @@ export default async function SystemSettingsPage() {
               <Row label="Phone" value={company.phone} />
               <Row label="Address" value={company.address} />
               <Row label="Website" value={company.website} />
+              <Row label="How to pay" value={company.paymentDetails} testId="company-paymentDetails" />
             </dl>
           </CardContent>
         </Card>

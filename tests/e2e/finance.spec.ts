@@ -142,6 +142,32 @@ test.describe.serial("finance", () => {
     await expect(page.getByTestId("invoice-balance")).toContainText("KES 0.00");
   });
 
+  test("invoices, receipts and reports download as PDFs on the letterhead", async ({ page, browser }) => {
+    await login(page, CLERK);
+    await page.goto(invoiceUrl);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: /Download INV.* as PDF/ }).click()]);
+    expect(file.suggestedFilename()).toMatch(/^INV.*\.pdf$/);
+
+    const receipt = await page.getByRole("link", { name: /Download receipt for/ }).first().getAttribute("href");
+    const invoice = await page.getByRole("link", { name: /Download INV.* as PDF/ }).getAttribute("href");
+    for (const url of [invoice!, receipt!, "/api/v1/reports/pdf?report=pnl", "/api/v1/reports/pdf?report=bs", "/api/v1/reports/pdf?report=cf", "/api/v1/reports/pdf?report=tb"]) {
+      const response = await page.request.get(url);
+      expect(response.status(), url).toBe(200);
+      expect(response.headers()["content-type"], url).toBe("application/pdf");
+      expect((await response.body()).subarray(0, 4).toString(), url).toBe("%PDF");
+    }
+
+    const admin = await session(browser, ADMIN);
+    const deck = await admin.page.request.post("/api/v1/slides", { data: { title: "Board update", slides: [{ title: "One", bullets: ["Point"] }] }, headers: ORIGIN });
+    expect(deck.status()).toBe(200);
+    expect(deck.headers()["content-disposition"]).toContain("Board-update.pptx");
+    await admin.context.close();
+
+    const member = await session(browser, MEMBER);
+    for (const url of [invoice!, receipt!, "/api/v1/reports/pdf"]) expect((await member.page.request.get(url)).status(), url).toBe(403);
+    await member.context.close();
+  });
+
   test("an expense posts straight away and can be paid and voided", async ({ page }) => {
     await login(page, CLERK);
     await page.goto("/finance/vendors");

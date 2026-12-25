@@ -3,7 +3,7 @@
 import { FormDialog } from "@/components/form-dialog";
 import { api } from "@/lib/client/api";
 
-type Company = Record<"legalName" | "tradingName" | "kraPin" | "registrationNumber" | "email" | "phone" | "address" | "website", string | null>;
+type Company = Record<"legalName" | "tradingName" | "kraPin" | "registrationNumber" | "email" | "phone" | "address" | "website" | "paymentDetails", string | null>;
 type Retention = Record<"readNotificationsDays" | "agentConversationDays" | "finishedWorkflowRunsDays", number | null>;
 
 export function EditCompanyDetails({ company }: { company: Company }) {
@@ -23,6 +23,7 @@ export function EditCompanyDetails({ company }: { company: Company }) {
         { name: "phone", label: "Phone", type: "tel", defaultValue: company.phone, placeholder: "+254 ..." },
         { name: "address", label: "Address", type: "textarea", defaultValue: company.address },
         { name: "website", label: "Website", defaultValue: company.website, placeholder: "https://" },
+        { name: "paymentDetails", label: "How to pay (printed on invoices)", type: "textarea", defaultValue: company.paymentDetails, placeholder: "Bank, account name, account number, M-Pesa paybill" },
       ]}
       onSubmit={(values) => api("/api/v1/settings/company", { method: "PUT", body: values })}
     />

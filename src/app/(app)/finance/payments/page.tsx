@@ -2,6 +2,7 @@ import Link from "next/link";
 import { listPayments } from "@services/finance";
 import { EmptyRow } from "@/components/list-controls";
 import { Badge } from "@/components/ui/badge";
+import { DownloadLink } from "@/components/download-link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatMoney, toClient } from "@/lib/format";
 import { db } from "@/lib/server/db";
@@ -12,7 +13,7 @@ export default async function PaymentsPage() {
   const items = toClient(await listPayments(db));
   return (
     <>
-      <p className="mb-4 text-sm text-muted-foreground">Record a payment from its invoice. Card and M-Pesa payments arrive with Phase 8.</p>
+      <p className="mb-4 text-sm text-muted-foreground">Record a payment from its invoice. Each payment has a receipt to download.</p>
       <div className="overflow-x-auto rounded-lg border bg-card">
         <Table>
           <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Invoice</TableHead><TableHead>Reference</TableHead><TableHead>Into</TableHead><TableHead className="text-right">Amount</TableHead><TableHead /></TableRow></TableHeader>
@@ -24,7 +25,7 @@ export default async function PaymentsPage() {
                 <TableCell>{row.providerRef}</TableCell>
                 <TableCell>{row.bankAccount?.name}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">{formatMoney(row.amount, row.invoice.currency)}</TableCell>
-                <TableCell>{row.reversedAt && <Badge variant="destructive">Reversed</Badge>}</TableCell>
+                <TableCell>{row.reversedAt ? <Badge variant="destructive">Reversed</Badge> : <DownloadLink href={`/api/v1/payments/${row.id}/receipt`} label={`Download receipt for ${row.providerRef}`}>Receipt</DownloadLink>}</TableCell>
               </TableRow>
             ))}
             {items.length === 0 && <EmptyRow colSpan={6}>No payments yet.</EmptyRow>}

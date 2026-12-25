@@ -12,7 +12,7 @@ import type { AuthUser } from "./rbac";
  * nothing is removed until a Super Admin or director chooses a period.
  */
 
-export const COMPANY_FIELDS = ["legalName", "tradingName", "kraPin", "registrationNumber", "email", "phone", "address", "website"] as const;
+export const COMPANY_FIELDS = ["legalName", "tradingName", "kraPin", "registrationNumber", "email", "phone", "address", "website", "paymentDetails"] as const;
 export type CompanyField = (typeof COMPANY_FIELDS)[number];
 export type CompanyDetails = Record<CompanyField, string | null>;
 
