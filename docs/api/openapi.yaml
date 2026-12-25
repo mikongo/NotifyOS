@@ -603,7 +603,7 @@ paths:
   /approvals:
     get:
       summary: "List approval requests"
-      description: "Requires approvals.decide."
+      description: "Requires approvals.decide. Posts (content.publish) are only included with marketing.approve."
       responses:
         "200": { description: Success }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1544,6 +1544,86 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Invalid" }
+  /content/{id}/request-approval:
+    post:
+      summary: "Send a draft for approval. Keeps an exact copy of the title, text, channel, date, campaign and attachments"
+      description: "Requires marketing.write. Someone else with approvals.decide and marketing.approve decides it at /approvals/{id}/decide. Approving schedules the item; nothing is posted."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "text, documentIds (optional), files (optional names of files to post by hand)" } } } }
+      responses:
+        "201": { description: Success }
+        "400": { description: Something the item needs is missing }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /integrations/marketing-agents:
+    get:
+      summary: "Whether the marketing agents key is on, and when it was last used. Never the key"
+      description: "Requires integrations.manage."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: "Make or replace the key. It is returned once"
+      description: "Requires integrations.manage."
+      responses:
+        "201": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    put:
+      summary: "Set the shared folder link where the team keeps large files"
+      description: "Requires integrations.manage."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "folderUrl, https or empty" } } } }
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+    delete:
+      summary: "Turn the key off"
+      description: "Requires integrations.manage."
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /integrations/marketing-agents/test:
+    post:
+      summary: "Check that the agents have access"
+      description: "Requires integrations.manage."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /mcp:
+    get:
+      summary: "Model Context Protocol server for the marketing agents. Refuses streams with 405"
+      description: "Needs the marketing agents key as a Bearer token, not a session."
+      security: []
+      responses:
+        "200": { description: Success }
+        "401": { description: The key is wrong, replaced or turned off }
+        "429": { description: Too many requests }
+    post:
+      summary: "MCP messages: list and call the six marketing tools"
+      description: "Needs the marketing agents key as a Bearer token, not a session."
+      security: []
+      responses:
+        "200": { description: Success }
+        "401": { description: The key is wrong, replaced or turned off }
+        "429": { description: Too many requests }
+    delete:
+      summary: "MCP session end. There are no sessions, so it answers 405"
+      description: "Needs the marketing agents key as a Bearer token, not a session."
+      security: []
+      responses:
+        "200": { description: Success }
+        "401": { description: The key is wrong, replaced or turned off }
+        "429": { description: Too many requests }
   /partners:
     get:
       summary: "List partners"

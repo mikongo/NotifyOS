@@ -8,7 +8,7 @@ import { formatDate, formatMoney, titleCase } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { AgentBoard } from "../_components/agent-board";
-import { getCampaignAgentState } from "../_data/connections";
+import { getCampaignAgentState } from "../_data/agent-state";
 import { currentCampaign } from "../_data/summary";
 import { NewCampaign } from "../marketing-forms";
 
@@ -16,7 +16,7 @@ export default async function CampaignsPage() {
   const user = await requireUser("marketing.read");
   const campaigns = await listCampaigns(db);
   const current = currentCampaign(campaigns);
-  const agentState = current ? await getCampaignAgentState(current.id) : null;
+  const agentState = current ? await getCampaignAgentState(user, current.id) : null;
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

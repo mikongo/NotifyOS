@@ -67,7 +67,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const [sales, calls, approvals, people, company, projects, partners, tasks, leads] = await Promise.all([
     can("sales.read") ? directorSales(db, user, period.key) : null,
     can("crm.read") ? callsThisWeek(db, user) : null,
-    can("approvals.decide") ? listApprovals(db, "PENDING") : [],
+    can("approvals.decide") ? listApprovals(db, "PENDING", user) : [],
     can("hr.read") ? peopleOverview(db, user) : null,
     can("finance.read") ? executiveDashboard(db, user, { period: "year" }) : null,
     can("projects.read") ? projectsOverview(db, user) : null,
@@ -88,7 +88,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const callTotal = calls?.reduce((sum, day) => sum + day.count, 0) ?? 0;
   const callMost = Math.max(1, ...(calls?.map((day) => day.count) ?? []));
   const waiting = [
-    ...approvals.filter((item) => item.requestedBy !== user.id).map((item) => ({ key: item.id, mark: "AP", title: item.summary, note: `Asked by ${item.requester.name ?? item.requester.email}`, href: "/approvals" })),
+    ...approvals.filter((item) => item.requestedBy !== user.id).map((item) => ({ key: item.id, mark: "AP", title: item.summary, note: `Asked by ${item.requester.name ?? item.requester.email}`, href: item.action === "content.publish" ? "/marketing/approvals" : "/approvals" })),
     ...(people?.requests ?? []).map((row) => ({ key: row.id, mark: "LV", title: "Leave request", note: `${row.name}, ${formatDate(row.from)} to ${formatDate(row.to)}`, href: "/people/leave" })),
   ];
   const target = sales?.byMonth.findLast((month) => month.target)?.target;

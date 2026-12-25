@@ -37,9 +37,9 @@ export function AgentBoard({ campaign, state }: { campaign: { name: string; deta
       <div className="grid gap-6 p-5 md:grid-cols-2">
         <div>
           <h3 className="mb-2 text-sm font-semibold">{agent.name}: work so far</h3>
-          {work.length === 0 ? <p className="text-sm text-muted-foreground">Nothing to show. Agent work appears here once this agent is connected.</p> : (
+          {work.length === 0 ? <p className="text-sm text-muted-foreground">{state ? "Nothing saved for this campaign yet." : "Nothing to show. Agent work appears here once this agent is connected."}</p> : (
             <ul className="divide-y text-sm">
-              {work.map((entry) => <li key={entry.title} className="flex items-center justify-between gap-2 py-2"><span className="flex items-center gap-2"><FileText className="size-4" />{entry.href ? <Link href={entry.href} className="underline">{entry.title}</Link> : entry.title}</span><span className="text-xs text-muted-foreground">{entry.note}</span></li>)}
+              {work.map((entry, index) => <li key={index} className="flex items-center justify-between gap-2 py-2"><span className="flex items-center gap-2"><FileText className="size-4" />{entry.href ? <Link href={entry.href} className="underline">{entry.title}</Link> : entry.title}</span><span className="text-xs text-muted-foreground">{entry.note}</span></li>)}
             </ul>
           )}
         </div>

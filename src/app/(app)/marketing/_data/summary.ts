@@ -1,3 +1,4 @@
+import { channelOf } from "@services/lead-channel";
 import type { Channel, Range } from "./connections";
 
 const DAY = 86400000;
@@ -12,15 +13,7 @@ export function ranges(days: number, now = new Date()): { current: Range; previo
   return { current: { from, to: now, days }, previous: { from: new Date(from.getTime() - days * DAY), to: from, days } };
 }
 
-/** A lead's source is free text, so only the channels it plainly names are recognised. */
-export function channelOf(source: string | null): Channel | "unrecorded" {
-  const text = source?.trim().toLowerCase();
-  if (!text) return "unrecorded";
-  if (text.includes("instagram")) return "instagram";
-  if (text.includes("linkedin")) return "linkedin";
-  if (text.includes("email") || text.includes("e-mail")) return "email";
-  return "other";
-}
+export { channelOf };
 
 type LeadRow = { campaignId: string | null; source: string | null; createdAt: Date };
 
@@ -42,8 +35,9 @@ export function currentCampaign<T extends { status: string }>(campaigns: T[]) {
   return campaigns.find((c) => c.status === "ACTIVE") ?? campaigns.find((c) => c.status === "PLANNED") ?? null;
 }
 
-/** Only level 3 agent actions that need a marketing permission belong to Marketing. */
+/** Posts, and level 3 agent actions that need a marketing permission, belong to Marketing. */
 export function isMarketingApproval(item: { action: string; payload: unknown }) {
+  if (item.action === "content.publish") return true;
   const permission = (item.payload as { permission?: unknown } | null)?.permission;
   return item.action === "agent.action" && typeof permission === "string" && permission.startsWith("marketing.");
 }

@@ -1,3 +1,5 @@
+import { contentApprovalStates, type ContentApprovalState } from "@services/content-approval";
+import { listDocuments } from "@services/documents";
 import { listCampaigns, listContent } from "@services/marketing";
 import { hasPermission } from "@services/rbac";
 import { EmptyRow } from "@/components/list-controls";
@@ -7,6 +9,7 @@ import { formatDate, titleCase, toClient } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { AskButton } from "../_components/sekani-ask";
+import { SendForApproval } from "../_components/send-for-approval";
 import { WeekBoard } from "../_components/week-board";
 import { EditContent, NewContent } from "../marketing-forms";
 
@@ -16,6 +19,10 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   const canWrite = hasPermission(user, "marketing.write");
   const [content, campaigns] = await Promise.all([listContent(db), canWrite ? listCampaigns(db) : []]);
   const items = toClient(content);
+  const [approvals, documents] = await Promise.all([
+    contentApprovalStates(db, content),
+    canWrite && hasPermission(user, "documents.read") ? listDocuments(db, user) : [],
+  ]);
   return (
     <>
       <h1 className="sr-only">Content calendar</h1>
@@ -37,8 +44,18 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
                 <TableCell className="font-medium">{item.title}</TableCell>
                 <TableCell>{item.channel}</TableCell>
                 <TableCell>{item.campaign?.name}</TableCell>
-                <TableCell><Badge variant="outline">{titleCase(item.status)}</Badge></TableCell>
-                <TableCell>{canWrite && <EditContent item={item} />}</TableCell>
+                <TableCell>
+                  <Badge variant="outline">{titleCase(item.status)}</Badge>
+                  <ApprovalLine state={approvals[item.id]} />
+                </TableCell>
+                <TableCell>
+                  {canWrite && (
+                    <div className="flex justify-end gap-2">
+                      {item.status === "DRAFT" && !approvals[item.id]?.waiting && <SendForApproval item={item} documents={documents.filter((d) => d.currentVersion).map((d) => ({ id: d.id, title: d.title }))} />}
+                      <EditContent item={item} />
+                    </div>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
             {items.length === 0 && <EmptyRow colSpan={6}>No content planned yet.</EmptyRow>}
@@ -46,5 +63,14 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         </Table>
       </div>
     </>
+  );
+}
+
+function ApprovalLine({ state }: { state: ContentApprovalState | undefined }) {
+  if (!state) return null;
+  return (
+    <span className="mt-1 block text-xs text-muted-foreground">
+      {state.waiting ? "Waiting for approval" : `Approved by ${state.approvedBy}, ${formatDate(state.approvedAt)}`}
+    </span>
   );
 }

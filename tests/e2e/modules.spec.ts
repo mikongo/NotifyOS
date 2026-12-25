@@ -171,6 +171,66 @@ test.describe.serial("marketing and partnerships", () => {
     await again.context.close();
   });
 
+  test("a post is sent for approval and someone else approves it", async ({ browser }) => {
+    const writer = await session(browser, MARKETER);
+    await writer.page.request.post("/api/v1/content", { data: { title: "Approval post", channel: "LinkedIn", publishDate: "2027-01-15", status: "DRAFT" }, headers: ORIGIN });
+    await writer.page.goto("/marketing/content");
+    const row = writer.page.getByTestId("content-Approval post");
+    await row.getByRole("button", { name: "Send for approval" }).click();
+    await dialog(writer.page).getByLabel("Final text").fill("We open on Friday.");
+    await dialog(writer.page).getByRole("button", { name: "Send for approval" }).click();
+    await expect(row).toContainText("Waiting for approval");
+
+    const finance = await session(browser, FINANCE);
+    await finance.page.goto("/approvals");
+    await expect(finance.page.getByText("Approval post")).toHaveCount(0);
+    await finance.context.close();
+
+    const director = await session(browser, "shell-founder@notify.test");
+    await director.page.goto("/marketing/approvals");
+    const request = director.page.getByRole("article").filter({ hasText: "Approval post" });
+    await expect(request).toContainText("We open on Friday.");
+    await request.getByRole("button", { name: "Approve" }).click();
+    await expect(request).toHaveCount(0);
+    await director.context.close();
+
+    await writer.page.reload();
+    await expect(row).toContainText("Scheduled");
+    await expect(row).toContainText("Approved by shell-founder@notify.test");
+    await writer.context.close();
+  });
+
+  test("an admin makes, sees once and turns off the marketing agents' key", async ({ page }) => {
+    await login(page, ADMIN);
+    await page.goto("/admin/integrations");
+    const card = page.getByTestId("integration-marketing-agents");
+    await card.getByRole("button", { name: "Generate key" }).click();
+    await expect(card.getByTestId("marketing-key")).toContainText("nmk_");
+    const key = (await card.getByTestId("marketing-key").textContent())!;
+    // The real route, signed with the key and no session.
+    const listTools = (token: string) => fetch(`${BASE}/api/v1/mcp`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    const accepted = await listTools(key);
+    expect(accepted.status).toBe(200);
+    expect(await accepted.text()).toContain("list_launched_campaigns");
+    expect((await listTools("nmk_wrong")).status).toBe(401);
+    await card.getByRole("button", { name: "Test" }).click();
+    await expect(card).toContainText("Access is on");
+    await card.getByLabel("Shared folder for large files (https link)").fill("https://drive.example.test/marketing");
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(card).toContainText("Folder link saved");
+    await page.reload();
+    await expect(card).toContainText("On");
+    await expect(card.getByTestId("marketing-key")).toHaveCount(0);
+    await card.getByRole("button", { name: "Turn off" }).click();
+    await card.getByRole("button", { name: "Turn it off" }).click();
+    await expect(card.getByRole("button", { name: "Generate key" })).toBeVisible();
+    expect((await listTools(key)).status).toBe(401);
+  });
+
   test("partners track agreements and follow-ups", async ({ page }) => {
     await login(page, SELLER);
     await page.goto("/partnerships");

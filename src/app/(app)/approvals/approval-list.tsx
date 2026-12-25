@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Alert, Field } from "@/components/forms";
@@ -66,7 +67,10 @@ export function ApprovalList({ items, currentUserId, canResubmit, draftInvoiceId
                     <p className="font-medium">{item.summary}</p>
                     <p className="text-xs text-muted-foreground">Requested by {item.requesterName} on {formatDate(item.createdAt)}</p>
                   </div>
-                  {own ? <Badge variant="outline">Your request: someone else must decide</Badge> : (
+                  {own ? <Badge variant="outline">Your request: someone else must decide</Badge> : item.action === "content.publish" ? (
+                    // The text, channel and attachments are shown there, and a post is not decided without them.
+                    <Button asChild variant="outline"><Link href="/marketing/approvals">Review the post</Link></Button>
+                  ) : (
                     <div className="flex gap-2">
                       <Button disabled={busy} onClick={() => run(async () => {
                         const result = await api<{ executionError?: string } | undefined>(`/api/v1/approvals/${item.id}/decide`, { method: "POST", body: { approved: true } });

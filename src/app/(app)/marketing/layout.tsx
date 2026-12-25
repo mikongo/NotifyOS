@@ -10,7 +10,7 @@ import { currentCampaign, isMarketingApproval } from "./_data/summary";
 
 export default async function MarketingLayout({ children }: { children: ReactNode }) {
   const user = await requireUser("marketing.read");
-  const [campaigns, pending] = await Promise.all([listCampaigns(db), hasPermission(user, "approvals.decide") ? listApprovals(db, "PENDING") : []]);
+  const [campaigns, pending] = await Promise.all([listCampaigns(db), hasPermission(user, "approvals.decide") ? listApprovals(db, "PENDING", user) : []]);
   return (
     <section>
       <SectionNav

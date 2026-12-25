@@ -119,6 +119,16 @@ export const contentFields = {
   ownerId: optionalId,
 };
 
+export const marketingFolderFields = {
+  folderUrl: z.preprocess(blankToNull, z.string().trim().url("Enter a full address").startsWith("https://", "Use an https:// link").max(500).nullable()),
+};
+
+export const contentApprovalFields = {
+  text: requiredText(20000),
+  documentIds: z.array(id).max(10).optional(),
+  files: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+};
+
 export const partnerFields = {
   name: requiredText(200),
   type: optionalText(80),

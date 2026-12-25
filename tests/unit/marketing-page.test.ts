@@ -29,6 +29,7 @@ describe("marketing page figures", () => {
     expect(isMarketingApproval({ action: "agent.action", payload: { permission: "marketing.write" } })).toBe(true);
     expect(isMarketingApproval({ action: "agent.action", payload: { permission: "finance.write" } })).toBe(false);
     expect(isMarketingApproval({ action: "invoice.issue", payload: {} })).toBe(false);
+    expect(isMarketingApproval({ action: "content.publish", payload: {} })).toBe(true);
   });
 
   it("starts a week on Monday", () => {
