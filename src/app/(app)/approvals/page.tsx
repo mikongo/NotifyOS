@@ -8,7 +8,7 @@ import { ApprovalList } from "./approval-list";
 
 export default async function ApprovalsPage() {
   const user = await requireUser("approvals.decide");
-  const items = toClient(await listApprovals(db));
+  const items = toClient(await listApprovals(db, undefined, user));
   const rejectedInvoices = await db.invoice.findMany({ where: { status: "DRAFT" }, select: { id: true } });
   return (
     <section>

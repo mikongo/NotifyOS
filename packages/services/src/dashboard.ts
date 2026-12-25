@@ -1,3 +1,4 @@
+import { approvalsVisibleTo } from "./approvals";
 import type { PrismaClient } from "@prisma/client";
 import { dec } from "./ledger";
 import { hasPermission, type AuthUser } from "./rbac";
@@ -168,7 +169,7 @@ export async function executiveDashboard(db: PrismaClient, user: AuthUser, input
     can("finance.read") ? financeSection(db, key, now) : null,
     can("sales.read") ? salesSection(db) : null,
     can("projects.read") ? projectsSection(db, now) : null,
-    can("approvals.decide") ? db.approvalRequest.count({ where: { status: "PENDING" } }) : null,
+    can("approvals.decide") ? db.approvalRequest.count({ where: { status: "PENDING", ...approvalsVisibleTo(user) } }) : null,
     can("finance.read") ? db.invoice.count({ where: { status: "PENDING_APPROVAL" } }) : null,
     can("tasks.read") ? db.task.count({ where: { assigneeId: user.id, status: { not: "DONE" }, ...(can("projects.read") ? {} : { projectId: null }) } }) : null,
     can("marketing.read") ? db.campaign.count({ where: { status: "ACTIVE" } }) : null,

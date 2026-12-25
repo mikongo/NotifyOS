@@ -7,6 +7,7 @@ import { AppError, badRequest, conflict, forbidden, notFound } from "./errors";
 import { notify } from "./notifications";
 import { clearRateLimit, hitRateLimit } from "./rate-limit";
 import { canAssignRole, isAdminRole, isSuperAdmin, type AuthUser } from "./rbac";
+import { isServiceAccount } from "./service-accounts";
 import { decryptSecret, encryptSecret } from "./secrets";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -31,6 +32,10 @@ function rolesOf(user: UserWithRoles): AuthUser["roles"] {
 
 function holdsAdminRole(user: UserWithRoles) {
   return rolesOf(user).some((r) => isAdminRole(r.name, r.permissions));
+}
+
+function assertPerson(email: string) {
+  if (isServiceAccount(email)) throw forbidden("This account is used by software. It cannot be invited, signed in to or given other roles.");
 }
 
 /** Non-Super-Admins cannot act on anyone holding an admin role, otherwise they could take over that account. */
@@ -92,7 +97,7 @@ export async function authenticateCredentials(db: PrismaClient, input: { email: 
     return new LoginError(code);
   };
 
-  if (!user || !user.passwordHash || !passwordOk || user.status !== "ACTIVE") throw await fail("invalid");
+  if (!user || !user.passwordHash || !passwordOk || user.status !== "ACTIVE" || isServiceAccount(user.email)) throw await fail("invalid");
 
   if (user.mfaEnabledAt) {
     if (!input.totp) throw await fail("mfa_required");
@@ -117,6 +122,7 @@ export async function authorizeGoogleSignIn(db: PrismaClient, input: { email: st
     return null;
   };
   if (!input.emailVerified) return deny("email_unverified");
+  if (isServiceAccount(email)) return deny("service_account");
 
   const user = await db.user.findUnique({ where: { email }, include: { invitations: { where: { purpose: "ACCOUNT_SETUP" } } } });
   if (!user) return deny("not_invited");
@@ -153,6 +159,7 @@ async function issueToken(tx: Prisma.TransactionClient, userId: string, invitedB
 
 export async function createInvitation(db: PrismaClient, actor: AuthUser, input: { email: string; name?: string; roleNames: string[] }) {
   const email = normaliseEmail(input.email);
+  assertPerson(email);
   const roles = await db.role.findMany({ where: { name: { in: input.roleNames } }, include: { permissions: { include: { permission: true } } } });
   if (roles.length !== new Set(input.roleNames).size) throw badRequest("Unknown role");
   for (const role of roles) {
@@ -190,6 +197,7 @@ export async function createPasswordReset(db: PrismaClient, actor: AuthUser, use
   const target = await db.user.findUnique({ where: { id: userId }, include: withRoles });
   if (!target) throw notFound("User not found");
   assertCanManageTarget(actor, target);
+  assertPerson(target.email);
   if (target.status !== "ACTIVE") throw conflict("Only active users can be sent a password reset");
   return db.$transaction(async (tx) => {
     const issued = await issueToken(tx, target.id, actor.id, "PASSWORD_RESET", RESET_TTL_MS);
@@ -259,6 +267,7 @@ export async function setUserRoles(db: PrismaClient, actor: AuthUser, userId: st
   const target = await db.user.findUnique({ where: { id: userId }, include: withRoles });
   if (!target) throw notFound("User not found");
   assertCanManageTarget(actor, target);
+  assertPerson(target.email);
 
   const wanted = await db.role.findMany({ where: { name: { in: roleNames } }, include: { permissions: { include: { permission: true } } } });
   if (wanted.length !== new Set(roleNames).size) throw badRequest("Unknown role");
@@ -285,7 +294,7 @@ export async function setUserStatus(db: PrismaClient, actor: AuthUser, userId: s
   if (!target) throw notFound("User not found");
   assertCanManageTarget(actor, target);
   if (actor.id === userId) throw forbidden("You cannot change your own status");
-  if (status === "ACTIVE" && !target.passwordHash && target.lastLoginAt === null) throw conflict("This user has not accepted their invitation yet");
+  if (status === "ACTIVE" && !target.passwordHash && target.lastLoginAt === null && !isServiceAccount(target.email)) throw conflict("This user has not accepted their invitation yet");
 
   await db.$transaction(async (tx) => {
     if (status === "SUSPENDED" && target.roles.some((r) => r.role.name === "SUPER_ADMIN")) await assertNotLastSuperAdmin(tx, userId);

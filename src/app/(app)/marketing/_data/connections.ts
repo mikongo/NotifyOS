@@ -38,11 +38,5 @@ export const DEFAULT_AGENT_KEY = "marketing";
 
 export type AgentState = { status: "done" | "needs-you" | "waiting" | "ready"; work: { title: string; note: string; href?: string }[] };
 
-/** Where each agent has got to on a campaign. */
-export async function getCampaignAgentState(_campaignId: string): Promise<Partial<Record<(typeof MARKETING_AGENTS)[number]["key"], AgentState>> | null> {
-  return null;
-}
-
 /** Switch on once the endpoints exist. */
 export const ATTACHMENTS_CONNECTED = false;
-export const REQUEST_CHANGES_CONNECTED = false;

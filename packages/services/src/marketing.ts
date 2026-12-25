@@ -1,5 +1,7 @@
 import type { CampaignStatus, ContentStatus, PrismaClient } from "@prisma/client";
+import { requestApproval } from "./approvals";
 import { audit } from "./audit";
+import { CONTENT_PUBLISH, copyOf, lockContent, matchesCopy, visibleAttachments, type ContentCopy } from "./content-approval";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { dec } from "./ledger";
 import { hasPermission, type AuthUser } from "./rbac";
@@ -96,18 +98,72 @@ export async function createContent(db: PrismaClient, actor: AuthUser, input: Co
   });
 }
 
+const LOCKED_FIELDS = { title: "title", channel: "channel", publishDate: "publish date", campaignId: "campaign", status: "status" } as const;
+
 export async function updateContent(db: PrismaClient, actor: AuthUser, id: string, input: Partial<ContentInput>) {
-  if (input.status === "SCHEDULED" || input.status === "PUBLISHED") {
-    const existing = await db.contentItem.findUnique({ where: { id }, select: { publishDate: true, status: true } });
-    if (!existing) throw notFound("Content not found");
-    // Editing something already published is not publishing it again.
-    if (input.status === "PUBLISHED" && existing.status !== "PUBLISHED") assertMayPublish(actor);
-    if (!(input.publishDate ?? existing.publishDate)) throw conflict("Set a publish date first");
-  }
   return db.$transaction(async (tx) => {
-    const updated = await tx.contentItem.updateMany({ where: { id }, data: input });
-    if (updated.count !== 1) throw notFound("Content not found");
+    await lockContent(tx, id);
+    const existing = await tx.contentItem.findUnique({ where: { id } });
+    if (!existing) throw notFound("Content not found");
+    if (input.status === "SCHEDULED" || input.status === "PUBLISHED") {
+      // Editing something already published is not publishing it again.
+      if (input.status === "PUBLISHED" && existing.status !== "PUBLISHED") assertMayPublish(actor);
+      if (!(input.publishDate ?? existing.publishDate)) throw conflict("Set a publish date first");
+    }
+    const comparable = (value: unknown) => (value instanceof Date ? value.getTime() : value);
+    const changed = (Object.keys(LOCKED_FIELDS) as (keyof typeof LOCKED_FIELDS)[])
+      .filter((field) => input[field] !== undefined && comparable(input[field]) !== comparable(existing[field]));
+
+    let data = input;
+    if (changed.length > 0) {
+      if (await tx.approvalRequest.count({ where: { action: CONTENT_PUBLISH, entityId: id, status: "PENDING" } })) {
+        throw conflict(`This item is waiting for approval, so its ${changed.map((f) => LOCKED_FIELDS[f]).join(", ")} cannot be changed`);
+      }
+      const approved = await tx.approvalRequest.findFirst({ where: { action: CONTENT_PUBLISH, entityId: id, status: "APPROVED" }, orderBy: { createdAt: "desc" } });
+      const copy = approved && copyOf(approved.payload);
+      // Publishing an approved item is what the approval was for. Any other change needs approving again.
+      if (approved && copy && !copy.voidedAt && matchesCopy(existing, copy) && changed.some((f) => f !== "status" || input.status !== "PUBLISHED")) {
+        data = { ...input, status: "DRAFT" };
+        await tx.approvalRequest.update({ where: { id: approved.id }, data: { payload: { ...copy, voidedAt: new Date().toISOString() } } });
+        await audit(tx, { actorId: actor.id, action: "content.approval_void", entity: "ContentItem", entityId: id, meta: { approvalId: approved.id, fields: changed } });
+      }
+    }
+    const updated = await tx.contentItem.update({ where: { id }, data });
     await audit(tx, { actorId: actor.id, action: "content.update", entity: "ContentItem", entityId: id, meta: { fields: Object.keys(input) } });
-    return tx.contentItem.findUniqueOrThrow({ where: { id } });
+    return updated;
+  });
+}
+
+// ---- Approval of a post ----------------------------------------------------------------------------------------
+
+export type ContentApprovalInput = { text: string; documentIds?: string[]; files?: string[] };
+
+export async function requestContentApproval(db: PrismaClient, actor: AuthUser, id: string, input: ContentApprovalInput) {
+  if (!hasPermission(actor, "marketing.write")) throw forbidden();
+  const text = input.text.trim();
+  return db.$transaction(async (tx) => {
+    await lockContent(tx, id);
+    const item = await tx.contentItem.findUnique({ where: { id }, include: { campaign: { select: { name: true } } } });
+    if (!item) throw notFound("Content not found");
+    if (item.status !== "DRAFT") throw conflict("Only a draft can be sent for approval");
+    const missing = [!item.channel && "a channel", !item.publishDate && "a publish date", !text && "the final text"].filter(Boolean);
+    if (missing.length > 0) throw badRequest(`Before asking for approval, this item needs ${missing.join(" and ")}`);
+
+    const ids = [...new Set(input.documentIds ?? [])];
+    const documents = ids.length ? await tx.document.findMany({ where: { id: { in: ids } }, select: { id: true, currentVersionId: true } }) : [];
+    const attachments = documents.flatMap((d) => (d.currentVersionId ? [{ documentId: d.id, versionId: d.currentVersionId }] : []));
+    // Unknown, unreadable and fileless documents get one answer, so an id cannot be probed.
+    if (attachments.length !== ids.length || (await visibleAttachments(tx, actor, attachments)).length !== ids.length) throw badRequest("One of those documents cannot be attached");
+
+    const copy: ContentCopy = {
+      title: item.title, text, channel: item.channel, publishDate: item.publishDate!.toISOString(), campaignId: item.campaignId, campaignName: item.campaign?.name ?? null,
+      attachments, files: (input.files ?? []).map((name) => name.trim()).filter(Boolean),
+    };
+    const request = await requestApproval(tx, {
+      action: CONTENT_PUBLISH, entityType: "ContentItem", entityId: id, requestedBy: actor.id, payload: copy,
+      summary: `Approve post: ${item.title} (${item.channel}, ${copy.publishDate!.slice(0, 10)})`,
+    });
+    await audit(tx, { actorId: actor.id, action: "content.request_approval", entity: "ContentItem", entityId: id, meta: { approvalId: request.id } });
+    return { id: request.id };
   });
 }

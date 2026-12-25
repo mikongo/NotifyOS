@@ -1,3 +1,4 @@
+import { approvalsVisibleTo } from "./approvals";
 import type { PrismaClient } from "@prisma/client";
 import { hasPermission, type AuthUser } from "./rbac";
 import { REMOVED_TEXT } from "./settings";
@@ -37,7 +38,7 @@ export async function sekaniCheckIn(db: PrismaClient, user: AuthUser, now = new 
 
   // Someone can never decide their own request, so those are not "waiting for you".
   const approvalsWaiting = hasPermission(user, "approvals.decide")
-    ? await db.approvalRequest.count({ where: { status: "PENDING", requestedBy: { not: user.id } } })
+    ? await db.approvalRequest.count({ where: { status: "PENDING", requestedBy: { not: user.id }, ...approvalsVisibleTo(user) } })
     : 0;
   const unreadNotifications = await db.notification.count({ where: { userId: user.id, readAt: null } });
 

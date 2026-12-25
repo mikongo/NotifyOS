@@ -11,11 +11,8 @@ added. All switches are in `src/app/(app)/marketing/_data/connections.ts`.
 | What people view | A `format` field on `ContentItem`, plus views for each published item | `getSocialMetrics` returns `formats` |
 | Best time to post | Publish time and views for each post | `getSocialMetrics` returns `postingTimes` (day 0 is Monday; hours 6, 9, 12, 15, 18, 21) |
 | Top posts | Views for each published item, linked to `ContentItem` | `getSocialMetrics` returns `topPosts` |
-| The five agents | An entry in `AGENT_DEFINITIONS` for each, with these keys: `market-researcher`, `campaign-strategist`, `content-creator`, `creative-designer`, `data-analyst`; typed tools in `agent-tools.ts`; then seed | Nothing to change. Each lights up when `GET /api/v1/agents` returns it as enabled |
-| Agent status and work so far | A table linking a campaign, an agent run and its output, with a status | `getCampaignAgentState` |
-| Attach file | The runs endpoint accepting document ids; files stored through `documents.ts`, read by agents only with `forAgent: true` | Set `ATTACHMENTS_CONNECTED`, then send the ids from `sekani-panel.tsx` |
-| Request changes | A `CHANGES_REQUESTED` approval status and a handler in `approvals.ts` | Set `REQUEST_CHANGES_CONNECTED`, then call it from `approval-actions.tsx` |
-| Publishing needs the Marketing Lead | A Marketing Lead permission, a `content.publish` approval handler, and `updateContent` refusing `PUBLISHED` without it | Items then appear in Marketing Approvals if raised as a marketing agent action, otherwise widen `isMarketingApproval` |
+| The five agents | Done, see "The marketing agents" below | The cards read the audit log through `getCampaignAgentState` |
+| Attach file in the chat panel | The runs endpoint accepting document ids; files stored through `documents.ts`, read by agents only with `forAgent: true` | Set `ATTACHMENTS_CONNECTED`, then send the ids from `sekani-panel.tsx` |
 | Instagram and LinkedIn on Integrations | Entries in `integrations.ts` | The empty states already link there |
 
 ## Rules that still apply
@@ -24,9 +21,48 @@ added. All switches are in `src/app/(app)/marketing/_data/connections.ts`.
 - A new table needs a migration with row level security.
 - An agent tool that publishes, sends or spends is level 3, so it goes through approval.
 
+## Approving posts
+
+A Draft with a channel and a publish date can be sent for approval (`content.publish`). The request keeps an exact copy of
+the title, final text, channel, date, campaign and attachments. Someone else with both `approvals.decide` and
+`marketing.approve` decides it. Approving sets the item to Scheduled; nothing is posted. Request changes is a rejection
+whose note starts `Changes requested: `. A later change to the item returns it to Draft. Marketing Lead has
+`marketing.approve` but not `approvals.decide` or `documents.read`, so cannot decide.
+
+## The marketing agents
+
+The five agents run in their own Claude Code project, not on OpenAI, and are not in `AGENT_DEFINITIONS`. They connect to
+the MCP server at `/api/v1/mcp`.
+
+1. In Admin → Integrations → Marketing agents, press Generate key and copy it. It is shown once.
+2. Put it in an environment variable named `NOTIFY_MCP_KEY` on the computer that runs the project. In PowerShell, then
+   restart Claude Code: `[Environment]::SetEnvironmentVariable("NOTIFY_MCP_KEY", (Read-Host "Key"), "User")`
+3. In the Marketing folder, add `.mcp.json`. It holds the variable's name, never the key:
+
+```json
+{
+  "mcpServers": {
+    "notify-os": {
+      "type": "http",
+      "url": "https://notify-os.vercel.app/api/v1/mcp",
+      "headers": { "Authorization": "Bearer ${NOTIFY_MCP_KEY}" }
+    }
+  }
+}
+```
+
+Tools: `list_launched_campaigns`, `campaign_results`, `save_document`, `save_draft_content`, `request_content_approval`,
+`approval_status`. None can approve, publish, schedule, send, spend, delete or change settings.
+
+- Documents are limited to Marketing, Marketing Lead and Founder Director (Super Admins see all) and are not approved
+  for AI. Like every upload, their text is embedded with OpenAI when a key is set.
+- Files sent by the agents can be 3 MB at most. Keep larger ones in the shared folder, set its link on the card, and name
+  them when asking for approval. Notify OS records only the names, so it cannot tell if such a file changes later.
+- A calendar item has no field for the post's text. It is stored with the approval request.
+
 ## Known limits today
 
-- Anyone with `marketing.write` can mark content published. No approval is enforced.
+- A person with `marketing.write` can still set an item to Scheduled by hand. It shows no "Approved by".
 - A lead's channel comes from the free-text `source` field.
 - Sekani runs on OpenAI. With no key the panel says agents are not connected and Send stays off.
-- Until the five agents exist, messages go to the existing `marketing` agent.
+- Messages from the five cards' task buttons go to the existing `marketing` agent.
