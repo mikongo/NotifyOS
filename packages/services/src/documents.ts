@@ -216,6 +216,15 @@ export async function setApprovedForAi(db: PrismaClient, actor: AuthUser, id: st
   });
 }
 
+/** The document's current name with the uploaded file's extension, so a renamed document downloads under its new name. */
+export function downloadName(title: string, filename: string) {
+  const extension = /\.[A-Za-z0-9]{1,8}$/.exec(filename)?.[0] ?? "";
+  // Characters a computer will not accept in a file name.
+  const name = title.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "-").trim();
+  if (!name) return filename;
+  return name.toLowerCase().endsWith(extension.toLowerCase()) ? name : `${name}${extension}`;
+}
+
 export async function downloadVersion(db: PrismaClient, actor: AuthUser, documentId: string, versionId?: string) {
   const document = await accessibleDocument(db, actor, documentId);
   const id = versionId ?? document.currentVersionId;
@@ -224,7 +233,7 @@ export async function downloadVersion(db: PrismaClient, actor: AuthUser, documen
   await audit(db, { actorId: actor.id, action: "document.download", entity: "Document", entityId: documentId, meta: { version: version.version } });
   const content = version.blob.storageKey ? await getFile(version.blob.storageKey) : version.blob.content;
   if (!content) throw notFound("That file is missing");
-  return { filename: version.filename, mimeType: version.mimeType, content };
+  return { filename: downloadName(document.title, version.filename), mimeType: version.mimeType, content };
 }
 
 /** Re-runs embedding for the current version, such as after OPENAI_API_KEY is added. */

@@ -7,19 +7,37 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
 
 /** Uses the existing decide endpoint, which records the decision in the audit log. */
-export function ApprovalActions({ id, canRequestChanges }: { id: string; canRequestChanges: boolean }) {
+export function ApprovalActions({ id, canRequestChanges, contentId }: { id: string; canRequestChanges: boolean; contentId?: string }) {
   const router = useRouter();
   const [asking, setAsking] = useState<"reject" | "changes" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set once changes are sent back, while the agent works and if it could not finish.
+  const [revising, setRevising] = useState<string | null>(null);
+  const [sentBack, setSentBack] = useState(false);
 
-  async function decide(body: { approved: boolean; note?: string }) {
+  async function revise() {
+    setRevising("Sent back. The Content Creator is making the change. This can take a minute or two; stay on this page.");
+    try {
+      const result = await api<{ applicable: boolean; resubmitted?: boolean; reply?: string }>(`/api/v1/content/${contentId}/revise`, { method: "POST" });
+      if (result.applicable && !result.resubmitted) return setRevising(`Sent back, but the agent did not send a new version: ${result.reply}`);
+      router.refresh();
+    } catch (err) {
+      setRevising(`Sent back and kept as a draft. It could not be revised automatically: ${err instanceof Error ? err.message : "something went wrong"}`);
+    }
+  }
+
+  async function decide(body: { approved: boolean; note?: string }, thenRevise = false) {
     setBusy(true);
     setError(null);
     try {
       const result = await api<{ executionError?: string } | undefined>(`/api/v1/approvals/${id}/decide`, { method: "POST", body });
       if (result?.executionError) throw new Error(`Approved, but it could not be carried out: ${result.executionError}`);
-      router.refresh();
+      if (thenRevise) {
+        setSentBack(true);
+        // Refreshing first would remove this card while the agent is still working.
+        await revise();
+      } else router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -31,8 +49,10 @@ export function ApprovalActions({ id, canRequestChanges }: { id: string; canRequ
     event.preventDefault();
     const note = String(new FormData(event.currentTarget).get("note"));
     // Recorded as a rejection; the prefix tells the two apart.
-    return decide({ approved: false, note: asking === "changes" ? `Changes requested: ${note}` : note });
+    return decide({ approved: false, note: asking === "changes" ? `Changes requested: ${note}` : note }, asking === "changes" && !!contentId);
   }
+
+  if (sentBack) return <p role="status" className="w-full text-sm">{revising}</p>;
 
   return (
     <div className="space-y-2">

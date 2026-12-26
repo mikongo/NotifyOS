@@ -76,6 +76,8 @@ export function integrationStatuses(): IntegrationStatus[] {
     entry("google", "Google sign-in", "Lets invited users sign in with Google", [{ name: "GOOGLE_CLIENT_ID", label: "Client ID" }, { name: "GOOGLE_CLIENT_SECRET", label: "Client secret" }],
       { note: "Add <AUTH_URL>/api/auth/callback/google as an authorised redirect address in Google Cloud" }),
     entry("openai", "OpenAI", "Sekani, voice and smart document search", [{ name: "OPENAI_API_KEY", label: "API key" }]),
+    entry("anthropic", "Anthropic (Claude)", "The five marketing agents in Sekani", [{ name: "ANTHROPIC_API_KEY", label: "API key" }],
+      { note: "Make a key at platform.claude.com. It is billed per use, separately from a claude.ai plan; set a monthly spend limit there" }),
     entry("vercel", "Vercel", "Lets the Deployments agent read builds, explain failures and ask to redeploy", [
       { name: "VERCEL_TOKEN", label: "Access token" },
       { name: "VERCEL_PROJECT_ID", label: "Project ID", placeholder: "prj_..." },

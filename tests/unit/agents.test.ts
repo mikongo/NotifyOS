@@ -12,7 +12,7 @@ const userWith = (role: keyof typeof ROLE_PERMISSIONS) => ({ id: "1", roles: [{ 
 
 describe("agent registry", () => {
   it("has the nine agents the brief lists, plus Deployments and the Guide", () => {
-    expect(AGENT_DEFINITIONS.map((agent) => agent.key).sort()).toEqual(["crm", "deployments", "executive", "finance", "guide", "hr", "marketing", "operations", "partnerships", "project", "sales"]);
+    expect(AGENT_DEFINITIONS.map((agent) => agent.key).sort()).toEqual(["campaign-strategist", "content-creator", "creative-designer", "crm", "data-analyst", "deployments", "executive", "finance", "guide", "hr", "market-researcher", "marketing", "operations", "partnerships", "project", "sales"]);
   });
 
   it("names only tools that exist, and no agent holds a tool above its own level", () => {

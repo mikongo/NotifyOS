@@ -9,6 +9,8 @@ import { explainFeatures } from "./feature-guide";
 import { badRequest } from "./errors";
 import { listTaxRates, createInvoice, listAccounts, listInvoices, recordPayment } from "./finance";
 import { listCampaigns, createContent } from "./marketing";
+import { approvalStatus, campaignResults, listCampaignDesigns, listLaunchedCampaigns, readPostDraft, requestAgentApproval, saveAgentDocument, saveDraftContent } from "./marketing-mcp";
+import { actingAgentsUser } from "./marketing-team";
 import { formatMoney } from "./money";
 import { addPartnerNote, listPartners } from "./partnerships";
 import type { Permission } from "./permissions";
@@ -29,6 +31,8 @@ export type ToolContext = {
   embedder?: Embedder | null;
   /** The conversation this run belongs to, which recall leaves out because it is already in the history. */
   conversationId?: string;
+  /** Which agent is working, recorded on what the marketing team saves. */
+  agentKey?: string;
 };
 
 export type AgentTool = {
@@ -148,6 +152,30 @@ export const AGENT_TOOLS: AgentTool[] = [
     schema: z.object({ title: text(200), campaignId: uuid.optional(), channel: z.string().trim().max(80).optional(), publishDate: isoDate.optional() }).strict(),
     summarise: async (_db, args) => `Add "${args.title}" to the content plan.`,
     run: async ({ db, user }, args) => { const { id, title } = await createContent(db, user, { ...args, publishDate: toDate(args.publishDate) }); return { id, title }; } }),
+
+  // ---- The marketing team. Writes are made as the "Marketing agents" user, so the person asking can approve them ----
+  tool({ name: "marketing_campaigns", description: "Active campaigns: id, name, goal, channel, dates, budget and lead target.", level: 1, permission: "marketing.read",
+    schema: none, run: ({ db, user }) => listLaunchedCampaigns(db, user) }),
+  tool({ name: "campaign_results", description: "Lead counts by status and channel, and won deals, for one campaign.", level: 1, permission: "marketing.read",
+    schema: z.object({ campaignId: uuid }).strict(), run: ({ db, user }, args) => campaignResults(db, user, args.campaignId) }),
+  tool({ name: "marketing_approval_status", description: "Decisions and notes on posts the team sent for approval.", level: 1, permission: "marketing.read",
+    schema: z.object({ contentId: uuid.optional() }).strict(), run: async ({ db }, args) => approvalStatus(db, await actingAgentsUser(db), args.contentId) }),
+  tool({ name: "read_post_draft", description: "One of the team's drafts: its details, the text last sent, its attachments and the reviewer's note.", level: 1, permission: "marketing.read",
+    schema: z.object({ contentId: uuid }).strict(), run: async ({ db }, args) => readPostDraft(db, await actingAgentsUser(db), args.contentId) }),
+  tool({ name: "list_campaign_designs", description: "Files the team saved for a campaign, with the document ids used to attach them to a post.", level: 1, permission: "marketing.read",
+    schema: z.object({ campaignId: uuid }).strict(), run: async ({ db }, args) => listCampaignDesigns(db, await actingAgentsUser(db), args.campaignId) }),
+  tool({ name: "save_marketing_document", description: "Save research, a plan, a design brief or a report as a text document.", level: 2, permission: "marketing.write",
+    schema: z.object({ campaignId: uuid, kind: z.enum(["research", "plan", "design", "report"]), title: text(200), filename: z.string().trim().regex(/\.(md|txt|csv)$/i, "End the name in .md, .txt or .csv").max(200), text: text(20000) }).strict(),
+    summarise: async (_db, args) => `Save "${args.title}" in Documents.`,
+    run: async ({ db, agentKey }, args) => saveAgentDocument(db, await actingAgentsUser(db), { ...args, agent: agentKey! }) }),
+  tool({ name: "save_post_draft", description: "Add a post to the content calendar as a draft, or change one of the team's drafts by passing contentId.", level: 2, permission: "marketing.write",
+    schema: z.object({ campaignId: uuid, contentId: uuid.optional(), title: text(200), channel: z.string().trim().max(80).optional(), publishDate: isoDate.optional() }).strict(),
+    summarise: async (_db, args) => `Save the draft "${args.title}".`,
+    run: async ({ db, agentKey }, args) => saveDraftContent(db, await actingAgentsUser(db), { ...args, agent: agentKey! }) }),
+  tool({ name: "send_post_for_approval", description: "Ask a person to approve a draft. Give the final post text and the document ids of any designs.", level: 2, permission: "marketing.write",
+    schema: z.object({ campaignId: uuid, contentId: uuid, text: text(20000), documentIds: z.array(uuid).max(10).optional(), files: z.array(text(200)).max(20).optional() }).strict(),
+    summarise: async () => "Send a post for approval.",
+    run: async ({ db, agentKey }, args) => requestAgentApproval(db, await actingAgentsUser(db), { ...args, agent: agentKey! }) }),
 
   // ---- Level 3: financial, always through approval ---------------------------------------------------------------
   tool({ name: "create_draft_invoice", description: "Prepare a draft invoice. Needs approval by someone else, and is not issued by this.", level: 3, permission: "finance.write",

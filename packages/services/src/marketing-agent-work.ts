@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { claudeConfigured } from "./claude";
 import { CONTENT_PUBLISH } from "./content-approval";
 import { documentAccessFilter } from "./documents";
 import { marketingAgentsStatus } from "./marketing-team";
@@ -20,7 +21,7 @@ export async function marketingAgentWork(db: PrismaClient, viewer: AuthUser, cam
     }),
     marketingAgentsStatus(db),
   ]);
-  if (logs.length === 0 && !access.on) return null;
+  if (logs.length === 0 && !access.on && !claudeConfigured()) return null;
 
   const ids = logs.flatMap((l) => (l.entityId ? [l.entityId] : []));
   const [documents, content, waiting] = await Promise.all([

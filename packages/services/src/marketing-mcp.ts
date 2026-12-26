@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z, ZodError } from "zod";
 import { audit } from "./audit";
 import { CONTENT_PUBLISH, copyOf } from "./content-approval";
-import { uploadDocument } from "./documents";
+import { documentAccessFilter, uploadDocument } from "./documents";
 import { AppError, badRequest, forbidden, notFound } from "./errors";
 import { channelOf } from "./lead-channel";
 import { MARKETING_AGENT_KEYS } from "./marketing-agent-keys";
@@ -18,6 +18,8 @@ import { hasPermission, type AuthUser } from "./rbac";
 
 /** Vercel refuses requests over about 4.5 MB, and a file grows by a third when encoded. See docs/deploy-vercel.md. */
 export const MAX_AGENT_FILE_BYTES = 3 * 1024 * 1024;
+/** A file sent as it is does not grow, so it can be a little larger. */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const TOO_LARGE = "Files can be at most 3 MB here. Keep it in the team folder and give its name in `files` when asking for approval.";
 
 /** Who may open what the agents save. Super Admins can open every document anyway. */
@@ -88,18 +90,40 @@ export async function approvalStatus(db: PrismaClient, user: AuthUser, contentId
   });
 }
 
+export async function readPostDraft(db: PrismaClient, user: AuthUser, contentId: string) {
+  assertMay(user, "marketing.read");
+  const item = await ownItem(db, user, contentId);
+  const last = await db.approvalRequest.findFirst({ where: { action: CONTENT_PUBLISH, entityId: contentId }, orderBy: { createdAt: "desc" }, select: { status: true, decisionNote: true, payload: true } });
+  const copy = last && copyOf(last.payload);
+  return {
+    contentId, campaignId: item.campaignId, title: item.title, channel: item.channel, publishDate: item.publishDate?.toISOString().slice(0, 10) ?? null, status: item.status,
+    lastSubmission: last && copy ? { status: last.status, note: last.decisionNote, text: copy.text, documentIds: copy.attachments.map((a) => a.documentId), files: copy.files } : null,
+  };
+}
+
+/** Names and ids only, and only documents this user may open. */
+export async function listCampaignDesigns(db: PrismaClient, user: AuthUser, campaignId: string) {
+  assertMay(user, "documents.read");
+  const saved = await db.auditLog.findMany({ where: { action: "marketing_agent.save_document", meta: { path: ["campaignId"], equals: campaignId } }, orderBy: { createdAt: "desc" }, take: 50, select: { entityId: true } });
+  const documents = await db.document.findMany({
+    where: { ...documentAccessFilter(user), id: { in: saved.flatMap((row) => (row.entityId ? [row.entityId] : [])) } },
+    select: { id: true, title: true, category: true, createdAt: true },
+  });
+  return documents.map((d) => ({ documentId: d.id, title: d.title, kind: d.category, savedAt: d.createdAt }));
+}
+
 // ---- Saving ----------------------------------------------------------------------------------------------------
 
-export type SaveDocumentInput = { agent: string; campaignId: string; kind: "research" | "plan" | "design" | "report"; title: string; filename: string; text?: string; base64?: string };
+export type SaveDocumentInput = { agent: string; campaignId: string; kind: "research" | "plan" | "design" | "report"; title: string; filename: string; text?: string; base64?: string; /** A file sent as it is, by the upload route. */ bytes?: Uint8Array };
 
 export async function saveAgentDocument(db: PrismaClient, user: AuthUser, input: SaveDocumentInput) {
   assertMay(user, "documents.write");
   await campaignFor(db, input.campaignId, false);
-  if ((input.text === undefined) === (input.base64 === undefined)) throw badRequest("Give either text or base64, not both");
+  if ([input.text, input.base64, input.bytes].filter((value) => value !== undefined).length !== 1) throw badRequest("Give either text or base64, not both");
   // Checked before decoding, so an oversized file is refused cheaply.
   if (input.base64 !== undefined && input.base64.length > Math.ceil(MAX_AGENT_FILE_BYTES / 3) * 4) throw badRequest(TOO_LARGE);
-  const bytes = input.text !== undefined ? new TextEncoder().encode(input.text) : new Uint8Array(Buffer.from(input.base64!, "base64"));
-  if (bytes.length > MAX_AGENT_FILE_BYTES) throw badRequest(TOO_LARGE);
+  const bytes = input.bytes ?? (input.text !== undefined ? new TextEncoder().encode(input.text) : new Uint8Array(Buffer.from(input.base64!, "base64")));
+  if (bytes.length > (input.bytes ? MAX_UPLOAD_BYTES : MAX_AGENT_FILE_BYTES)) throw badRequest(TOO_LARGE);
 
   const roles = await db.role.findMany({ where: { name: { in: DOCUMENT_ROLES } }, select: { id: true } });
   const document = await uploadDocument(db, user, { filename: input.filename, bytes, title: input.title, category: `Marketing ${input.kind}`, visibility: "ROLES", roleIds: roles.map((r) => r.id) });

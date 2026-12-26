@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ApiError, fieldErrors } from "@/lib/client/api";
+import { api, ApiError, fieldErrors } from "@/lib/client/api";
 import { holdIdle } from "@/lib/client/busy";
 
 type Role = { id: string; name: string };
@@ -91,6 +91,78 @@ export function UploadDocument({ documentId, employeeId, roles = [], label }: { 
             </fieldset>
           )}
           <DialogFooter><Button type="submit" disabled={busy}>{busy ? "Uploading..." : "Upload"}</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type Editable = { id: string; title: string; category: string | null; description: string | null; isHr: boolean; visibility: "INTERNAL" | "ROLES"; roleIds: string[] };
+
+/** Renames a document and changes who can open it. The server checks that the person may. */
+export function EditDocument({ document, roles }: { document: Editable; roles: Role[] }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [restricted, setRestricted] = useState(document.visibility === "ROLES");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    const form = new FormData(event.currentTarget);
+    const roleIds = form.getAll("roleIds").map(String);
+    try {
+      // HR documents are opened by HR access alone, so there is no choice to send for them.
+      const access = document.isHr ? {} : restricted ? { visibility: "ROLES", roleIds } : { visibility: "INTERNAL" };
+      await api(`/api/v1/documents/${document.id}`, { method: "PATCH", body: { title: form.get("title"), category: form.get("category"), description: form.get("description"), ...access } });
+      setOpen(false);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That could not be saved");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function change(next: boolean) {
+    // Opening again starts from what is saved, not from an abandoned choice.
+    if (next) {
+      setRestricted(document.visibility === "ROLES");
+      setError(null);
+    }
+    setOpen(next);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={change}>
+      <DialogTrigger asChild><Button variant="outline" size="sm">Rename and access</Button></DialogTrigger>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Rename and access</DialogTitle>
+          <DialogDescription>Downloads use this name too.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-3">
+          {error && <Alert>{error}</Alert>}
+          <FormFields fields={[
+            { name: "title", label: "Name", required: true, defaultValue: document.title },
+            { name: "category", label: "Category", defaultValue: document.category },
+            { name: "description", label: "Description", type: "textarea", defaultValue: document.description },
+          ]} />
+          {!document.isHr && (
+            <fieldset className="space-y-2 text-sm">
+              <legend className="mb-1 font-medium">Who can open it?</legend>
+              <label className="flex items-center gap-2"><input type="radio" name="visibility" checked={!restricted} onChange={() => setRestricted(false)} /> Everyone with document access</label>
+              <label className="flex items-center gap-2"><input type="radio" name="visibility" checked={restricted} onChange={() => setRestricted(true)} /> Only chosen roles (and its owner)</label>
+              {restricted && (
+                <div className="grid gap-1.5 pl-6 sm:grid-cols-2">
+                  {roles.map((role) => <label key={role.id} className="flex items-center gap-2 text-xs"><input type="checkbox" name="roleIds" value={role.id} defaultChecked={document.roleIds.includes(role.id)} /> {role.name}</label>)}
+                </div>
+              )}
+            </fieldset>
+          )}
+          <DialogFooter><Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

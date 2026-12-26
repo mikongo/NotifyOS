@@ -13,7 +13,7 @@ function routeFiles(dir: string): string[] {
 
 // Auth.js implements its own endpoints; everything else has to go through the guard.
 const EXEMPT = new Set([path.join(API_ROOT, "auth", "[...nextauth]", "route.ts")]);
-const ALLOWED_PUBLIC = new Set(["health", path.join("invitations", "accept"), path.join("webhooks", "paystack"), path.join("webhooks", "mpesa", "[token]"), "mcp"]);
+const ALLOWED_PUBLIC = new Set(["health", path.join("invitations", "accept"), path.join("webhooks", "paystack"), path.join("webhooks", "mpesa", "[token]"), "mcp", path.join("mcp", "upload")]);
 
 describe("route guard coverage", () => {
   const files = routeFiles(API_ROOT).filter((f) => !EXEMPT.has(f));

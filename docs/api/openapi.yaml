@@ -1599,6 +1599,35 @@ paths:
         "200": { description: Success }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /content/{id}/revise:
+    post:
+      summary: "Have the marketing team revise a post sent back for changes and ask for approval again. Needs agents.use"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: "applicable is false when the post was not sent back or was not written by the agents" }
+        "503": { description: ANTHROPIC_API_KEY is not set }
+  /documents/{id}/preview:
+    get:
+      summary: "Show a PNG, JPEG or WebP document on screen. Needs documents.read and access to the document"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: version, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: The image }
+        "415": { description: Not an image that can be shown }
+  /mcp/upload:
+    post:
+      summary: "The marketing agents send a file as the request body, using their key as a bearer token"
+      parameters:
+        - { name: agent, in: query, required: true, schema: { type: string } }
+        - { name: campaignId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: title, in: query, required: true, schema: { type: string } }
+        - { name: filename, in: query, required: true, schema: { type: string } }
+        - { name: kind, in: query, schema: { type: string, enum: [research, plan, design, report] } }
+      responses:
+        "201": { description: The document id and link }
+        "401": { description: The key is not accepted }
+        "413": { description: Over 4 MB }
   /mcp:
     get:
       summary: "Model Context Protocol server for the marketing agents. Refuses streams with 405"

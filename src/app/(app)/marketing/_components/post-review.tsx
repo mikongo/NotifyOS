@@ -2,6 +2,8 @@ import type { ContentCopy, visibleAttachments } from "@services/content-approval
 
 type Attachment = Awaited<ReturnType<typeof visibleAttachments>>[number];
 
+const IMAGE = /\.(png|jpe?g|webp)$/i;
+
 /** Exactly what will be approved. */
 export function PostReview({ copy, attachments, folderUrl }: { copy: ContentCopy; attachments: Attachment[]; folderUrl: string | null }) {
   const hidden = copy.attachments.length - attachments.length;
@@ -13,6 +15,14 @@ export function PostReview({ copy, attachments, folderUrl }: { copy: ContentCopy
         ))}
       </dl>
       <p className="max-h-96 overflow-y-auto rounded-lg border bg-muted p-3 break-words whitespace-pre-wrap">{copy.text}</p>
+      {attachments.filter((a) => IMAGE.test(a.filename)).map((a) => (
+        <figure key={a.versionId} className="space-y-1">
+          {/* Served from this site behind the document's own access check, so next/image cannot fetch it. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/v1/documents/${a.documentId}/preview?version=${a.versionId}`} alt={a.title} className="max-h-[32rem] w-auto max-w-full rounded-lg border" />
+          <figcaption className="text-xs text-muted-foreground">{a.title}</figcaption>
+        </figure>
+      ))}
       {attachments.length > 0 && (
         <ul className="space-y-1">
           {attachments.map((a) => (

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
-import { audit } from "./audit";
+import { audit, type Db } from "./audit";
 import { AppError, conflict, notFound } from "./errors";
 import { loadSessionUser } from "./identity";
 import { MARKETING_AGENTS_EMAIL } from "./service-accounts";
@@ -32,18 +32,31 @@ export async function marketingAgentsStatus(db: PrismaClient) {
   return { on: !!key, createdAt: key?.createdAt ?? null, lastUsedAt: key?.lastUsedAt ?? null, suspended: user?.status === "SUSPENDED", folderUrl };
 }
 
+async function ensureAgentsUser(db: Db) {
+  const role = await db.role.findUnique({ where: { name: "MARKETING" }, select: { id: true } });
+  if (!role) throw conflict("The MARKETING role does not exist yet. Run the database seed first.");
+  await db.user.upsert({
+    where: { email: MARKETING_AGENTS_EMAIL },
+    update: {},
+    // No password, and no email is ever sent to it.
+    create: { email: MARKETING_AGENTS_EMAIL, name: "Marketing agents", status: "ACTIVE", emailNotifications: false, roles: { create: { roleId: role.id } } },
+  });
+}
+
+/** The user the team's work is saved as, for agents running inside Notify OS. Suspending it stops them. */
+export async function actingAgentsUser(db: PrismaClient) {
+  await ensureAgentsUser(db);
+  const row = await agentsUser(db);
+  const user = row && (await loadSessionUser(db, row.id, row.sessionVersion));
+  if (!user) throw conflict("The Marketing agents user is suspended, so the agents cannot save anything");
+  return user;
+}
+
 /** Makes the first key, or replaces the current one, which stops working at once. The key is returned only here. */
 export async function makeMarketingKey(db: PrismaClient, actor: AuthUser) {
   const key = `nmk_${randomBytes(32).toString("base64url")}`;
   await db.$transaction(async (tx) => {
-    const role = await tx.role.findUnique({ where: { name: "MARKETING" }, select: { id: true } });
-    if (!role) throw conflict("The MARKETING role does not exist yet. Run the database seed first.");
-    await tx.user.upsert({
-      where: { email: MARKETING_AGENTS_EMAIL },
-      update: {},
-      // No password, and no email is ever sent to it.
-      create: { email: MARKETING_AGENTS_EMAIL, name: "Marketing agents", status: "ACTIVE", emailNotifications: false, roles: { create: { roleId: role.id } } },
-    });
+    await ensureAgentsUser(tx);
     const replacing = !!(await tx.companySetting.findUnique({ where: { key: KEY_SETTING } }));
     const value = JSON.stringify({ hash: hashKey(key), createdAt: new Date().toISOString(), lastUsedAt: null } satisfies StoredKey);
     await tx.companySetting.upsert({ where: { key: KEY_SETTING }, update: { value }, create: { key: KEY_SETTING, value } });
