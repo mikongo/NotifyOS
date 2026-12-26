@@ -253,10 +253,13 @@ export type Citation = { documentId: string; title: string; version: number; fil
 const MAX_VECTOR_CHUNKS = 5000;
 const RRF_K = 60;
 
+export type NamedDocument = { documentId: string; title: string; filename: string };
+
 /**
  * Searches the current version of documents the person may open, and every result says where it came from. Keyword search
  * always runs. Vector search joins in when the embedder is available and chunks have vectors, and `mode` reports which ran.
  * With forAgent, only documents approved for AI count, and HR documents never do, whoever is asking.
+ * `named` lists documents whose name holds every word searched for, which finds files with no readable text.
  */
 export async function searchDocuments(db: PrismaClient, user: AuthUser, input: { query: string; limit?: number; forAgent?: boolean }, embedder?: Embedder) {
   const limit = input.limit ?? 10;
@@ -266,7 +269,15 @@ export async function searchDocuments(db: PrismaClient, user: AuthUser, input: {
     take: 5000,
   });
   const versionIds = allowed.map((document) => document.currentVersionId!);
-  if (versionIds.length === 0) return { mode: "keyword" as const, results: [] as Citation[], notice: null as string | null };
+  if (versionIds.length === 0) return { mode: "keyword" as const, named: [] as NamedDocument[], results: [] as Citation[], notice: null as string | null };
+  const wanted = input.query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const named: NamedDocument[] = input.forAgent || wanted.length === 0 ? [] : allowed
+    .filter((document) => {
+      const name = `${document.title} ${document.currentVersion!.filename}`.toLowerCase();
+      return wanted.every((word) => name.includes(word));
+    })
+    .slice(0, 20)
+    .map((document) => ({ documentId: document.id, title: document.title, filename: document.currentVersion!.filename }));
   const documentOf = new Map(allowed.map((document) => [document.currentVersionId!, document]));
 
   const keywordSearch = (query: string) => db.$queryRaw<{ id: string; versionId: string; ordinal: number; page: number | null; snippet: string; rank: number }[]>`
@@ -316,7 +327,7 @@ export async function searchDocuments(db: PrismaClient, user: AuthUser, input: {
   keyword.forEach((chunk, index) => add(index, chunk, chunk.snippet));
   vectorRanked.forEach((chunk, index) => add(index, chunk, chunk.text.slice(0, 300)));
   const results = [...merged.values()].sort((a, b) => b.score - a.score).slice(0, limit);
-  return { mode: vectorRanked.length > 0 ? "hybrid" as const : "keyword" as const, results, notice };
+  return { mode: vectorRanked.length > 0 ? "hybrid" as const : "keyword" as const, named, results, notice };
 }
 
 export { accessFilter as documentAccessFilter };

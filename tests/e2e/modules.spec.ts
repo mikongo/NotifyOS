@@ -354,8 +354,8 @@ test.describe.serial("documents", () => {
     await uploadFrom(page, "brand.pdf", "application/pdf", Buffer.from(makePdf(["Introduction to the brand", "Always use the teal logo on dark backgrounds"])), "Brand guide");
     await expect(page.getByTestId("document-Brand guide")).toBeVisible();
 
-    await page.getByLabel("Search inside documents").fill("teal logo");
-    await page.getByLabel("Search inside documents").press("Enter");
+    await page.getByLabel("Search documents").fill("teal logo");
+    await page.getByLabel("Search documents").press("Enter");
     const result = page.getByTestId("search-result").first();
     await expect(result).toContainText("Brand guide");
     await expect(result).toContainText("page 2");
@@ -430,6 +430,10 @@ test.describe.serial("documents", () => {
     await expect(member.page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
     await expect(member.page.getByTestId("document-Secret plan")).toHaveCount(0);
     await expect(member.page.getByTestId("document-Brand guide")).toBeVisible();
+    await member.page.goto("/documents?q=Secret+plan");
+    await expect(member.page.getByTestId("name-match")).toHaveCount(0);
+    await member.page.goto("/documents?q=brand+guide");
+    await expect(member.page.getByTestId("name-match").filter({ hasText: "Brand guide" })).toBeVisible();
     await member.page.goto("/documents?q=zebra");
     await expect(member.page.getByTestId("search-results")).toContainText("Nothing found");
     const secretId = secretUrl.split("/").pop();

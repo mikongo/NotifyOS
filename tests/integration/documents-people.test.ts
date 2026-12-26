@@ -39,6 +39,15 @@ beforeEach(async () => {
 afterAll(() => prisma.$disconnect());
 
 describe("uploading and versions", () => {
+  it("finds a document by its name, even with no readable text, and only for people who may open it", async () => {
+    const marketing = await prisma.role.findUniqueOrThrow({ where: { name: "MARKETING" } });
+    const scan = await uploadDocument(prisma, marketer, { filename: "scan.png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]), title: "6 October 2026 Bank Statement", visibility: "ROLES", roleIds: [marketing.id] });
+    const found = await searchDocuments(prisma, marketer, { query: "6 OCTOBER 2026 BANK STATEMENT" });
+    expect(found.named).toEqual([{ documentId: scan.id, title: "6 October 2026 Bank Statement", filename: "scan.png" }]);
+    expect((await searchDocuments(prisma, marketer, { query: "november statement" })).named).toEqual([]);
+    expect((await searchDocuments(prisma, member, { query: "bank statement" })).named).toEqual([]);
+  });
+
   it("shows Word, Excel, slides and text on screen, and only to people who may open them", async () => {
     const word = await uploadDocument(prisma, marketer, { filename: "brief.docx", bytes: await makeDocx(["Launch brief"]) });
     const page = await viewDocument(prisma, marketer, word.id);

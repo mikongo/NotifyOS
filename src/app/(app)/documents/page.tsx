@@ -60,7 +60,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
       </div>
       <h2 className="pt-2 text-base font-semibold">All documents</h2>
       <form className="flex max-w-xl gap-2">
-        <Input name="q" defaultValue={q} placeholder="Search inside documents" aria-label="Search inside documents" />
+        <Input name="q" defaultValue={q} placeholder="Search by name or words inside" aria-label="Search documents" />
         <Button type="submit" variant="outline">Search</Button>
       </form>
 
@@ -69,6 +69,16 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           <CardHeader><CardTitle>Results for &ldquo;{q}&rdquo;</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {search.notice && <p className="text-xs text-muted-foreground" data-testid="search-notice">{search.notice}</p>}
+            {search.named.length > 0 && (
+              <ul className="divide-y text-sm">
+                {search.named.map((match) => (
+                  <li key={match.documentId} className="py-2" data-testid="name-match">
+                    <Link href={`/documents/${match.documentId}`} className="font-medium underline">{match.title}</Link>
+                    <span className="text-xs text-muted-foreground"> · name matches · {match.filename}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <ul className="divide-y text-sm">
               {search.results.map((result, index) => (
                 <li key={index} className="py-2" data-testid="search-result">
@@ -79,7 +89,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                   </p>
                 </li>
               ))}
-              {search.results.length === 0 && <li className="py-2 text-muted-foreground">Nothing found in the documents you can open.</li>}
+              {search.results.length === 0 && search.named.length === 0 && <li className="py-2 text-muted-foreground">Nothing found in the documents you can open.</li>}
             </ul>
           </CardContent>
         </Card>
