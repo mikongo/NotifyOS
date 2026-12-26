@@ -67,7 +67,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
         <Card data-testid="ai-approval">
           <CardHeader><CardTitle>AI access</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
-            {document.isHr ? <p>HR documents can never be approved for AI.</p> : (
+            {document.isHr ? <p>HR documents can never be approved for AI.</p> : document.confidential ? <p>Confidential documents can never be approved for AI.</p> : (
               <>
                 <p>{document.approvedForAi ? <><Badge>Approved</Badge> AI agents may read this version, within the requesting person&apos;s access.</> : "Not approved. AI agents cannot read it."}</p>
                 {canApprove && <ActionButton url={`/api/v1/documents/${document.id}/ai-approval`} body={{ approved: !document.approvedForAi }} label={document.approvedForAi ? "Withdraw approval" : "Approve for AI"} />}
@@ -77,7 +77,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
         </Card>
       </div>
 
-      {current && !document.isHr && current.parseStatus === "PARSED" && (
+      {current && !document.isHr && !document.confidential && current.parseStatus === "PARSED" && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" data-testid="index-status">
           {SEARCH_STATUS[current.parseStatus]}. {EMBED_STATUS[current.embedStatus]}{current.embedError ? `: ${current.embedError}` : ""}
           {canChange && current.embedStatus !== "DONE" && current.embedStatus !== "NONE" && <ActionButton url={`/api/v1/documents/${document.id}/reindex`} label="Try embedding again" variant="ghost" />}

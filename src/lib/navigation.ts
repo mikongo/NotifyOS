@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, Bot, Briefcase, Building2, ClipboardList, FileText, FolderKanban, Handshake, KeyRound, LayoutDashboard, Megaphone, Palette,
+  Activity, BadgeCheck, Bot, Briefcase, Building2, ClipboardList, FileText, FolderKanban, Handshake, KeyRound, LayoutDashboard, Megaphone, Palette,
   Plug, ScrollText, Settings, UsersRound, Wallet, Workflow, type LucideIcon,
 } from "lucide-react";
 import { hasPermission, type AuthUser } from "@services/rbac";
@@ -51,6 +51,9 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Secure files and a searchable knowledge base.", planned: [] },
   { key: "tasks", label: "Tasks & Calendar", href: "/tasks", icon: ClipboardList, group: "Organisation", permission: "tasks.read", phase: 5, built: true,
     description: "Your work and schedule in one place.", planned: [] },
+
+  { key: "activity", label: "Team activity", href: "/activity", icon: Activity, group: "Organisation", permission: "dashboard.read", phase: 8, built: true,
+    description: "Who is active, and when people signed in and out.", planned: [] },
 
   { key: "users", label: "Users & Permissions", href: "/admin/users", icon: KeyRound, group: "System", permission: "users.manage", phase: 1, built: true,
     description: "Invite people, assign roles and manage access.", planned: [] },

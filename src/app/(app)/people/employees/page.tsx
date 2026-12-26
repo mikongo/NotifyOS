@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { openChecklists } from "@services/hr-onboarding";
 import { listEmployees } from "@services/people";
 import { activeUserOptions } from "@services/projects";
 import { hasPermission } from "@services/rbac";
@@ -13,7 +14,8 @@ import { NewEmployee } from "../people-forms";
 export default async function EmployeesPage() {
   const user = await requireUser("hr.read");
   const canWrite = hasPermission(user, "hr.write");
-  const [employees, users] = await Promise.all([listEmployees(db, user), canWrite ? activeUserOptions(db) : []]);
+  const [employees, users, checklists] = await Promise.all([listEmployees(db, user), canWrite ? activeUserOptions(db) : [], openChecklists(db, user)]);
+  const onboarding = new Set(checklists.filter((row) => row.kind === "ONBOARDING").map((row) => row.employeeId));
   return (
     <>
       {canWrite && <div className="mb-4 flex justify-end"><NewEmployee users={users.map((u) => ({ value: u.id, label: u.name ?? u.email }))} /></div>}
@@ -28,7 +30,7 @@ export default async function EmployeesPage() {
                 <TableCell>{employee.jobTitle}</TableCell>
                 <TableCell>{employee.department}</TableCell>
                 <TableCell className="whitespace-nowrap">{formatDate(employee.startDate)}</TableCell>
-                <TableCell><Badge variant="outline">{titleCase(employee.status)}</Badge></TableCell>
+                <TableCell><Badge variant="outline">{titleCase(employee.status)}</Badge>{onboarding.has(employee.id) && <Badge className="ml-1">Onboarding</Badge>}</TableCell>
               </TableRow>
             ))}
             {employees.length === 0 && <EmptyRow colSpan={6}>No employees yet.</EmptyRow>}

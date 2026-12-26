@@ -179,3 +179,35 @@ export const journalBody = z.object({
   description: requiredText(300),
   lines: z.array(z.object({ accountId: id, debit: money, credit: money, memo: optionalText(200) })).min(2).max(200),
 });
+
+export const checklistKind = z.enum(["ONBOARDING", "OFFBOARDING"]);
+export const startChecklist = z.object({ kind: checklistKind, lastDay: optionalDate });
+export const checklistItem = z.object({ kind: checklistKind, title: requiredText(200), owner: z.enum(["HR", "IT", "Manager"]), dueDate: optionalDate });
+export const assetFields = {
+  tag: requiredText(60),
+  name: requiredText(200),
+  category: optionalText(80),
+  serialNumber: optionalText(120),
+  notes: optionalText(500),
+};
+export const issueAsset = z.object({ employeeId: id, note: optionalText(300) });
+
+const stageKind = z.enum(["STANDARD", "COMPANY_CHECK", "DEPOSIT_PAID", "FULLY_PAID"]);
+const lines = z.array(z.string().trim().min(1).max(200)).max(20);
+export const playbookFields = {
+  name: requiredText(120),
+  description: optionalText(500),
+  depositPercent: z.coerce.number().int().min(0).max(100),
+  companyCheckAbove: optionalMoney,
+  searchFee: optionalMoney,
+  active: z.boolean().optional(),
+};
+export const playbookStageFields = { name: requiredText(120), kind: stageKind, fromClient: lines, weSend: lines, doneWhen: requiredText(300), needsFile: z.boolean() };
+export const startPlaybook = z.object({ playbookId: id });
+export const completeDealStage = z.object({
+  done: z.boolean(),
+  note: optionalText(1000),
+  reference: optionalText(120),
+  feeReference: optionalText(120),
+  directorsMatch: z.boolean().optional(),
+});

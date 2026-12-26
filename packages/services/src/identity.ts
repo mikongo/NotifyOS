@@ -254,7 +254,7 @@ export async function listUsers(db: PrismaClient) {
   const users = await db.user.findMany({ orderBy: { email: "asc" }, include: { roles: { include: { role: true } } } });
   return users.map((u) => ({
     id: u.id, email: u.email, name: u.name, status: u.status, mfaEnabled: !!u.mfaEnabledAt, lastLoginAt: u.lastLoginAt,
-    roles: u.roles.map((r) => r.role.name),
+    roles: u.roles.map((r) => r.role.name), leadsDepartments: u.leadsDepartments,
   }));
 }
 

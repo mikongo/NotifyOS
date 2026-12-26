@@ -2,6 +2,7 @@ import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { z } from "zod";
+import { endSession, startSession } from "@services/activity";
 import { authenticateCredentials, authorizeGoogleSignIn, LoginError } from "@services/identity";
 import { AppError } from "@services/errors";
 import { configValue, refreshConfig } from "@services/integration-config";
@@ -9,7 +10,7 @@ import { db } from "@/lib/server/db";
 
 declare module "next-auth" {
   interface User { sessionVersion?: number }
-  interface Session { sessionVersion: number }
+  interface Session { sessionVersion: number; sid?: string }
 }
 
 class LoginFailed extends CredentialsSignin {
@@ -62,6 +63,12 @@ export const { handlers, auth, signOut } = NextAuth(async () => {
       }),
       ...(googleConfigured() ? [Google({ clientId: configValue("GOOGLE_CLIENT_ID"), clientSecret: configValue("GOOGLE_CLIENT_SECRET") })] : []),
     ],
+    events: {
+      async signOut(message) {
+        const token = "token" in message ? message.token : null;
+        if (token?.sid) await endSession(db, token.sid as string);
+      },
+    },
     callbacks: {
       async signIn({ user, account, profile }) {
         if (account?.provider !== "google") return true;
@@ -77,12 +84,14 @@ export const { handlers, auth, signOut } = NextAuth(async () => {
         if (user) {
           token.uid = user.id;
           token.sv = user.sessionVersion ?? 0;
+          token.sid = await startSession(db, user.id!);
         }
         return token;
       },
       async session({ session, token }) {
         session.user.id = token.uid as string;
         session.sessionVersion = token.sv as number;
+        session.sid = token.sid as string | undefined;
         return session;
       },
     },

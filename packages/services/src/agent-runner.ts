@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { Prisma, type AgentRun, type AgentToolCallStatus, type PrismaClient } from "@prisma/client";
 import { memoryContext, memoryEmbedder, recallMemories, rememberRun, type Memory } from "./agent-memory";
-import { agentDefinition, ensureClaudeAgents } from "./agent-registry";
+import { agentDefinition, canUseAgent, ensureClaudeAgents } from "./agent-registry";
 import { AGENT_TOOLS, findTool, toolJsonSchema, type AgentTool, type ToolContext } from "./agent-tools";
 import { requestApproval } from "./approvals";
 import { audit } from "./audit";
@@ -122,6 +122,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   if (isClaudeModel(agentDefinition(input.agentKey)?.model ?? "")) await ensureClaudeAgents(db);
   const agent = await db.agent.findUnique({ where: { key: input.agentKey } });
   if (!agent) throw notFound("That agent does not exist");
+  if (!canUseAgent(user, agent.key)) throw forbidden(`The ${agent.name} agent belongs to another department`);
   if (!agent.enabled) throw conflict(`The ${agent.name} agent is turned off`);
   const claude = isClaudeModel(agent.model);
   if (!client && !(claude ? claudeConfigured() : openAiConfigured())) throw notConfigured(claude ? CLAUDE_MISSING : OPENAI_MISSING);
@@ -266,7 +267,7 @@ export async function agentUsage(db: PrismaClient, now = new Date()) {
 export async function listAgents(db: PrismaClient, user: AuthUser) {
   await ensureClaudeAgents(db);
   const agents = await db.agent.findMany({ orderBy: { name: "asc" } });
-  return agents.map((agent) => ({
+  return agents.filter((agent) => canUseAgent(user, agent.key)).map((agent) => ({
     id: agent.id, key: agent.key, name: agent.name, description: agent.description, enabled: agent.enabled, maxLevel: agent.maxLevel, model: agent.model, maxToolCalls: agent.maxToolCalls,
     monthlyBudgetUsd: agent.monthlyBudgetUsd?.toString() ?? null, schedule: agentDefinition(agent.key)?.schedule ?? null,
     // Only the tools this person could actually trigger.
@@ -300,6 +301,7 @@ async function finishCall(db: PrismaClient, user: AuthUser | null, call: LoadedC
   const item = findTool(call.tool);
   if (!user) return fail("The person who asked for this no longer has access");
   if (!item) return fail("That tool no longer exists");
+  if (!canUseAgent(user, call.run.agent.key)) return fail(`The ${call.run.agent.name} agent belongs to another department`);
   if (!call.run.agent.enabled) return fail(`The ${call.run.agent.name} agent has been turned off`);
   const decision = authoriseAgentAction({ user, agentMaxLevel: call.run.agent.maxLevel as AutonomyLevel, action: { name: item.name, level: item.level }, requiredPermission: item.permission, approved });
   if (!decision.allowed) return fail(decision.reason ?? "Not allowed");

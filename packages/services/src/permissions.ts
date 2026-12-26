@@ -42,7 +42,7 @@ export const ROLE_PERMISSIONS: Record<(typeof ROLES)[number], readonly (Permissi
   PROJECT_MANAGER: ["projects.read", "projects.write", "crm.read", "documents.read", "documents.write", "tasks.read", "tasks.write", "agents.use"],
   MARKETING: ["marketing.read", "marketing.write", "crm.read", "sales.read", "documents.read", "documents.write", "tasks.read", "tasks.write", "agents.use"],
   MARKETING_LEAD: ["marketing.read", "marketing.write", "marketing.approve", "crm.read", "sales.read", "agents.use"],
-  HR: ["hr.read", "hr.write", "hr.sensitive", "documents.read", "tasks.read", "tasks.write"],
+  HR: ["hr.read", "hr.write", "hr.sensitive", "documents.read", "tasks.read", "tasks.write", "agents.use"],
   TEAM_MEMBER: ["projects.read", "documents.read", "tasks.read", "tasks.write"],
   AI_SERVICE: [],
 };

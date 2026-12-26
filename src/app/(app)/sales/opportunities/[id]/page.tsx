@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppError } from "@services/errors";
+import { canManagePlaybooks, dealChecklist, listPlaybooks } from "@services/playbooks";
 import { hasPermission } from "@services/rbac";
 import { getOpportunity, salesReferenceData } from "@services/sales";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,7 @@ import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { NewActivity } from "../../../crm/crm-forms";
 import { EditOpportunity, NewProposal, NewQuotation, StatusButtons } from "../../sales-forms";
+import { LifeCycle } from "./life-cycle";
 
 export default async function OpportunityPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser("sales.read");
@@ -23,6 +25,8 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const open = deal.stage !== "WON" && deal.stage !== "LOST";
   const reference = canWrite && open ? await salesReferenceData(db) : null;
   const currencies = reference?.currencies.map((c) => c.code) ?? [];
+  const checklist = await dealChecklist(db, user, deal.id);
+  const playbooks = !checklist && canWrite && deal.stage !== "LOST" ? (await listPlaybooks(db, user)).filter((playbook) => playbook.active) : [];
 
   return (
     <div className="space-y-4">
@@ -60,6 +64,16 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
           </CardContent>
         </Card>
       )}
+
+      <LifeCycle
+        opportunityId={deal.id}
+        checklist={checklist}
+        playbooks={playbooks.map((playbook) => ({ value: playbook.id, label: playbook.name }))}
+        canWrite={canWrite && deal.stage !== "LOST"}
+        canSignOff={canManagePlaybooks(user)}
+        canAttach={hasPermission(user, "documents.write")}
+        canOpenFiles={hasPermission(user, "documents.read")}
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

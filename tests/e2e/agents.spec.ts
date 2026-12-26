@@ -61,7 +61,10 @@ test("a role without the tool is refused, whatever the agent is asked", async ({
   const organisations = await (await page.request.get("/api/v1/organisations")).json();
   const organisation = organisations.data.items?.[0]?.id ?? "7f0c7a1e-1111-4111-8111-111111111111";
   await page.goto("/ai");
-  const chat = await ask(page, "finance", `Create an invoice organisation ${organisation}`);
+  // Another department's agent is neither offered nor reachable.
+  await expect(page.getByTestId("agent-chat").getByLabel("Agent", { exact: true }).locator('option[value="finance"]')).toHaveCount(0);
+  expect((await page.request.post("/api/v1/agents/finance/runs", { headers: ORIGIN, data: { message: "Hi" } })).status()).toBe(403);
+  const chat = await ask(page, "sales", `Create an invoice organisation ${organisation}`);
   await expect(chat.getByTestId("turn-agent")).toContainText("no create_draft_invoice tool");
   expect(await prisma.approvalRequest.count({ where: { action: "agent.action", summary: { contains: "Agent work" }, requester: { email: SALES } } })).toBe(0);
 });
@@ -260,9 +263,7 @@ test("the Deployments agent reads a failed build, and a redeploy waits for someo
   expect((await page.request.post(`/api/v1/approvals/${approval.id}/decide`, { headers: ORIGIN, data: { approved: true } })).status()).toBe(403);
 
   const member = await asUser(browser, SALES);
-  await member.page.goto("/ai");
-  const refused = await ask(member.page, "deployments", "Why did the build fail?");
-  await expect(refused.getByTestId("turn-agent")).toContainText("I have no deployment_build_log tool for you");
+  expect((await member.page.request.post("/api/v1/agents/deployments/runs", { headers: ORIGIN, data: { message: "Why did the build fail?" } })).status()).toBe(403);
   await member.close();
   expect(await redeploys()).toBe(before);
 

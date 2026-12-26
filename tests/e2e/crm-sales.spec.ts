@@ -279,4 +279,41 @@ test.describe.serial("CRM to invoice", () => {
     expect((await created.json()).data.value).toBe("9007199254740993.99");
     await context.close();
   });
+
+  test("a deal follows a playbook, one stage at a time", async ({ browser }) => {
+    const seller = await session(browser, SELLER);
+    const page = seller.page;
+    const organisations = await (await page.request.get("/api/v1/organisations")).json();
+    const created = await page.request.post("/api/v1/opportunities", { data: { organisationId: organisations.data.items[0].id, title: "Life cycle deal", value: "2000000" }, headers: ORIGIN });
+    await page.goto(`/sales/opportunities/${(await created.json()).data.id}`);
+
+    await page.getByRole("button", { name: "Start checklist" }).click();
+    await dialog(page).getByLabel("Playbook").selectOption({ label: "Large project" });
+    await dialog(page).getByRole("button", { name: "Start" }).click();
+    const enquiry = page.getByTestId("stage-Enquiry");
+    await expect(enquiry).toContainText("Now");
+    await expect(page.getByTestId("stage-Company check")).toContainText("Later");
+
+    await enquiry.getByRole("button", { name: "Complete" }).click();
+    await dialog(page).getByRole("button", { name: "Mark complete" }).click();
+    await expect(enquiry).toContainText("Completed by");
+    await expect(page.getByTestId("stage-Proposal")).toContainText("Now");
+    await enquiry.getByRole("button", { name: "Reopen: Enquiry" }).click();
+    await expect(enquiry).toContainText("Now");
+
+    await page.goto("/sales/playbooks");
+    await expect(page.getByTestId("playbook-Training")).toContainText("Invoice and payment");
+    await expect(page.getByRole("button", { name: "New playbook" })).toHaveCount(0);
+    await seller.context.close();
+
+    const admin = await session(browser, ADMIN);
+    await admin.page.goto("/sales/playbooks");
+    const training = admin.page.getByTestId("playbook-Training");
+    await training.getByRole("button", { name: "Add stage" }).click();
+    await dialog(admin.page).getByLabel("Stage name").fill("Follow-up call");
+    await dialog(admin.page).getByLabel("Move on when").fill("The call is made");
+    await dialog(admin.page).getByRole("button", { name: "Save" }).click();
+    await expect(training).toContainText("5. Follow-up call");
+    await admin.context.close();
+  });
 });

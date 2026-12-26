@@ -1,3 +1,4 @@
+import { openChecklists } from "@services/hr-onboarding";
 import { peopleOverview } from "@services/people";
 import { activeUserOptions } from "@services/projects";
 import { hasPermission } from "@services/rbac";
@@ -12,7 +13,7 @@ import { NewEmployee } from "./people-forms";
 export default async function PeopleOverviewPage() {
   const user = await requireUser("hr.read");
   const canWrite = hasPermission(user, "hr.write");
-  const [data, users] = await Promise.all([peopleOverview(db, user), canWrite ? activeUserOptions(db) : []]);
+  const [data, users, checklists] = await Promise.all([peopleOverview(db, user), canWrite ? activeUserOptions(db) : [], openChecklists(db, user)]);
 
   return (
     <div className="space-y-[14px]">
@@ -31,6 +32,9 @@ export default async function PeopleOverviewPage() {
           <ShortList empty="No employees yet." rows={data.joiners.map((row) => ({ key: row.id, title: row.name, end: formatDate(row.date), href: `/people/${row.id}` }))} />
         </Panel>
       </Row>
+      <Panel title="Open checklists">
+        <ShortList empty="No onboarding or offboarding is in progress." rows={checklists.slice(0, 6).map((row) => ({ key: `${row.employeeId}-${row.kind}`, title: row.name, note: `${row.kind === "ONBOARDING" ? "Onboarding" : "Offboarding"} · ${row.open} left${row.overdue ? `, ${row.overdue} overdue` : ""}`, end: row.nextDue ? formatDate(row.nextDue) : "", href: `/people/${row.employeeId}` }))} />
+      </Panel>
       <Row>
         <Panel title="Coming up" className="lg:col-span-2">
           <ShortList empty="No approved leave is coming up." rows={data.upcoming.map((row) => ({ key: row.id, mark: true, title: row.name, note: "On leave", end: `${formatDate(row.from)} to ${formatDate(row.to)}`, href: `/people/${row.employeeId}` }))} />

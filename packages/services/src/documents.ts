@@ -58,7 +58,7 @@ export async function getDocument(db: PrismaClient, user: AuthUser, id: string) 
   return db.document.findUniqueOrThrow({
     where: { id },
     select: {
-      id: true, title: true, description: true, category: true, visibility: true, isHr: true, employeeId: true, approvedForAi: true, approvedForAiAt: true, ownerId: true, createdAt: true, updatedAt: true, currentVersionId: true,
+      id: true, title: true, description: true, category: true, visibility: true, isHr: true, confidential: true, employeeId: true, approvedForAi: true, approvedForAiAt: true, ownerId: true, createdAt: true, updatedAt: true, currentVersionId: true,
       owner: person, roleAccess: { select: { role: { select: { id: true, name: true } } } },
       // The file contents live in DocumentBlob, so listing versions cannot load them.
       versions: {
@@ -140,6 +140,8 @@ async function embedVersion(db: PrismaClient, versionId: string, embedder?: Embe
 export async function uploadDocument(db: PrismaClient, actor: AuthUser, input: {
   filename: string; bytes: Uint8Array; title?: string | null; description?: string | null; category?: string | null;
   visibility?: DocumentVisibility; roleIds?: string[]; isHr?: boolean; employeeId?: string | null;
+  /** Identity papers and the like: never approved for AI or embedded. */
+  confidential?: boolean;
 }, embedder?: Embedder) {
   const isHr = !!input.isHr || !!input.employeeId;
   assertCanChange(actor, { isHr });
@@ -150,7 +152,7 @@ export async function uploadDocument(db: PrismaClient, actor: AuthUser, input: {
   const document = await withStoredFile(parsed, (parsed) => db.$transaction(async (tx) => {
     const created = await tx.document.create({
       data: {
-        title: input.title?.trim() || parsed.filename, description: input.description, category: input.category, visibility, isHr, employeeId: input.employeeId, ownerId: actor.id,
+        confidential: !!input.confidential, title: input.title?.trim() || parsed.filename, description: input.description, category: input.category, visibility, isHr, employeeId: input.employeeId, ownerId: actor.id,
         roleAccess: visibility === "ROLES" ? { create: (input.roleIds ?? []).map((roleId) => ({ roleId })) } : undefined,
       },
     });
@@ -160,7 +162,7 @@ export async function uploadDocument(db: PrismaClient, actor: AuthUser, input: {
     return { document: created, versionId: version.id };
   }));
   // HR documents are never embedded: their text must not leave for a third party.
-  if (!isHr) await embedVersion(db, document.versionId, embedder);
+  if (!isHr && !input.confidential) await embedVersion(db, document.versionId, embedder);
   return document.document;
 }
 
@@ -178,7 +180,7 @@ export async function addVersion(db: PrismaClient, actor: AuthUser, id: string, 
     await audit(tx, { actorId: actor.id, action: "document.version", entity: "Document", entityId: id, meta: { version: nextVersion, aiApprovalCleared: document.approvedForAi } });
     return version.id;
   }));
-  if (!document.isHr) await embedVersion(db, versionId, embedder);
+  if (!document.isHr && !document.confidential) await embedVersion(db, versionId, embedder);
   return { versionId };
 }
 
@@ -210,6 +212,7 @@ export async function setApprovedForAi(db: PrismaClient, actor: AuthUser, id: st
   const document = await accessibleDocument(db, actor, id);
   if (!hasPermission(actor, "documents.approve")) throw forbidden();
   if (document.isHr && approved) throw conflict("HR documents can never be approved for AI");
+  if (document.confidential && approved) throw conflict("Confidential documents can never be approved for AI");
   await db.$transaction(async (tx) => {
     await tx.document.update({ where: { id }, data: { approvedForAi: approved, approvedForAiAt: approved ? new Date() : null, approvedForAiBy: approved ? actor.id : null } });
     await audit(tx, { actorId: actor.id, action: approved ? "document.ai_approve" : "document.ai_revoke", entity: "Document", entityId: id });
@@ -240,7 +243,7 @@ export async function downloadVersion(db: PrismaClient, actor: AuthUser, documen
 export async function reindexDocument(db: PrismaClient, actor: AuthUser, id: string, embedder?: Embedder) {
   const document = await accessibleDocument(db, actor, id);
   assertCanChange(actor, document);
-  if (document.isHr) throw conflict("HR documents are not embedded");
+  if (document.isHr || document.confidential) throw conflict("HR and confidential documents are not embedded");
   if (!document.currentVersionId) throw conflict("This document has no file");
   await embedVersion(db, document.currentVersionId, embedder);
   return db.documentVersion.findUniqueOrThrow({ where: { id: document.currentVersionId }, select: { embedStatus: true, embedError: true } });

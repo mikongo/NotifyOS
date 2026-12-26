@@ -98,22 +98,37 @@ describe("running an agent", () => {
 });
 
 describe("what an agent can reach", () => {
+  // A Marketing Lead may use the Marketing agent but has no task permissions.
   it("only tells the model about tools the person may use", async () => {
+    const lead = await actorFor("lead@example.test", ["MARKETING_LEAD"]);
     const { client, requests } = scripted(say("ok"));
-    await runAgent(prisma, sales, { agentKey: "finance", message: "Hi" }, client);
+    await runAgent(prisma, lead, { agentKey: "marketing", message: "Hi" }, client);
     const offered = requests[0].tools.map((tool) => tool.name);
-    expect(offered).not.toContain("profit_and_loss");
-    expect(offered).not.toContain("record_payment");
-    expect(offered).toContain("list_organisations");
+    expect(offered).not.toContain("create_task");
+    expect(offered).toContain("list_campaigns");
   });
 
   it("refuses a tool the model names anyway, and nothing happens", async () => {
-    const { client, requests } = scripted(call("create_draft_invoice", await invoiceArgs()), say("Sorry"));
-    await runAgent(prisma, sales, { agentKey: "finance", message: "Invoice them" }, client);
+    const lead = await actorFor("lead@example.test", ["MARKETING_LEAD"]);
+    const { client, requests } = scripted(call("create_task", { title: "Sneaky" }), say("Sorry"));
+    await runAgent(prisma, lead, { agentKey: "marketing", message: "Make a task" }, client);
     expect(lastToolOutput(requests[1]).status).toBe("denied");
-    expect(await prisma.invoice.count()).toBe(0);
+    expect(await prisma.task.count()).toBe(0);
     expect(await prisma.agentToolCall.findFirstOrThrow()).toMatchObject({ status: "DENIED" });
     expect(await prisma.approvalRequest.count()).toBe(0);
+  });
+
+  it("shows and runs only the agents of the person's department", async () => {
+    const keys = async (roles: string[]) => (await listAgents(prisma, await actorFor(`${roles[0]!.toLowerCase()}@agents.test`, roles))).map((agent) => agent.key).sort();
+    const team = ["campaign-strategist", "content-creator", "creative-designer", "data-analyst", "market-researcher"];
+    expect(await keys(["MARKETING"])).toEqual([...team, "guide", "marketing"].sort());
+    expect(await keys(["FINANCE"])).toEqual(["finance", "guide"]);
+    expect(await keys(["BUSINESS_DEVELOPMENT"])).toEqual(["crm", "guide", "partnerships", "sales"]);
+    expect(await keys(["PROJECT_MANAGER"])).toEqual(["guide", "operations", "project"]);
+    expect(await keys(["HR"])).toEqual(["guide", "hr"]);
+    expect(await keys(["FOUNDER_DIRECTOR"])).toHaveLength(16);
+    await expect(runAgent(prisma, sales, { agentKey: "finance", message: "Hi" }, scripted().client)).rejects.toMatchObject({ status: 403 });
+    expect(await prisma.agentRun.count()).toBe(0);
   });
 
   it("refuses a real tool that belongs to another agent", async () => {
@@ -312,11 +327,11 @@ describe("executive coordination", () => {
       say("Cash is fine"),
       say("Summary: cash is fine"),
     );
-    const run = await runAgent(prisma, clerk, { agentKey: "executive", message: "Brief me" }, client);
+    const run = await runAgent(prisma, admin, { agentKey: "executive", message: "Brief me" }, client);
     expect(run.output).toBe("Summary: cash is fine");
     const child = await prisma.agentRun.findFirstOrThrow({ where: { parentRunId: run.id }, include: { agent: true, toolCalls: true } });
     expect(child.agent.key).toBe("finance");
-    expect(child.userId).toBe(clerk.id);
+    expect(child.userId).toBe(admin.id);
     expect(child.source).toBe("COORDINATOR");
     expect(child.toolCalls[0]).toMatchObject({ tool: "ask_agent", status: "DENIED" });
     // The specialist was offered reads only, even though finance can do more.
@@ -324,10 +339,11 @@ describe("executive coordination", () => {
     expect(requests[1].tools.map((tool) => tool.name)).toContain("profit_and_loss");
   });
 
-  it("never lets a specialist exceed the person asking", async () => {
-    const { client, requests } = scripted(call("ask_agent", { agent: "finance", question: "Show P&L" }), say("I cannot see that"), say("done"));
-    await runAgent(prisma, sales, { agentKey: "executive", message: "Brief me" }, client);
-    expect(requests[1].tools.map((tool) => tool.name)).not.toContain("profit_and_loss");
+  it("will not ask another department's agent for someone", async () => {
+    const { client, requests } = scripted(call("ask_agent", { agent: "finance", question: "Show P&L" }), say("I cannot see that"));
+    await runAgent(prisma, sales, { agentKey: "guide", message: "How is cash?" }, client);
+    expect(lastToolOutput(requests[1])).toMatchObject({ status: "failed", error: "The Finance agent belongs to another department" });
+    expect(await prisma.agentRun.count()).toBe(1);
   });
 });
 
