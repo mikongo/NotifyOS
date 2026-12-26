@@ -26,9 +26,10 @@ const nextConfig: NextConfig = {
       source: "/api/v1/documents/:id/download",
       headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; frame-ancestors 'none'" }],
     }, {
-      // An image shown on screen. Opened on its own it is still sandboxed.
+      // An image or PDF shown on screen, which this site's own pages may frame. No sandbox: it stops the browser's PDF
+      // viewer. The route serves nothing that can run as this site.
       source: "/api/v1/documents/:id/preview",
-      headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; frame-ancestors 'none'" }],
+      headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'self'" }, { key: "X-Frame-Options", value: "SAMEORIGIN" }],
     }];
   },
 };

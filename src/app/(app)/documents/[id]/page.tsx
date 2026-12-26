@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { viewDocument } from "@services/document-view";
 import { getDocument } from "@services/documents";
 import { listRoles } from "@services/identity";
 import { AppError } from "@services/errors";
@@ -13,11 +15,12 @@ import { formatDate } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { EditDocument, UploadDocument } from "../document-forms";
+import { DocumentViewer } from "./document-viewer";
 
 const SEARCH_STATUS: Record<string, string> = { PARSED: "Searchable", UNSUPPORTED: "Stored, not searchable", FAILED: "Could not read the text" };
 const EMBED_STATUS: Record<string, string> = { DONE: "Vector search on", NOT_CONFIGURED: "Keyword only: OPENAI_API_KEY is not set", FAILED: "Embedding failed", NONE: "" };
 
-export default async function DocumentPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function DocumentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ version?: string }> }) {
   const user = await requireUser();
   if (!hasPermission(user, "documents.read") && !hasPermission(user, "hr.read")) redirect("/forbidden");
   const { id } = await params;
@@ -26,6 +29,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
     if (error instanceof AppError && error.code === "not_found") notFound();
     throw error;
   });
+  const asked = (await searchParams).version;
+  const view = await viewDocument(db, user, id, document.versions.some((version) => version.id === asked) ? asked : undefined);
   const canChange = hasPermission(user, document.isHr ? "hr.write" : "documents.write");
   const canApprove = hasPermission(user, "documents.approve");
   const roles = canChange && !document.isHr ? (await listRoles(db)).map((role) => ({ id: role.id, name: role.name })) : [];
@@ -42,6 +47,13 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         </div>
       </PageHeader>
       {document.description && <p className="text-sm whitespace-pre-wrap">{document.description}</p>}
+
+      {view && (
+        <div data-testid="document-contents">
+          <h2 className="mb-3 font-semibold">Contents{view.versionId === document.currentVersionId ? "" : ` of version ${view.version}`}</h2>
+          <DocumentViewer documentId={document.id} title={document.title} view={view} />
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -85,7 +97,10 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
                   <TableCell className="whitespace-nowrap">{(version.size / 1024).toFixed(1)} KB</TableCell>
                   <TableCell className="whitespace-nowrap">{formatDate(version.createdAt)}<span className="block text-xs text-muted-foreground">{version.uploadedBy.name ?? version.uploadedBy.email}</span></TableCell>
                   <TableCell>{SEARCH_STATUS[version.parseStatus]}{version.parseStatus === "PARSED" ? ` (${version._count.chunks} sections)` : ""}</TableCell>
-                  <TableCell><Button variant="ghost" size="sm" asChild><a href={`/api/v1/documents/${document.id}/download?version=${version.id}`}>Download</a></Button></TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <Button variant="ghost" size="sm" asChild><Link href={`/documents/${document.id}?version=${version.id}`}>View</Link></Button>
+                    <Button variant="ghost" size="sm" asChild><a href={`/api/v1/documents/${document.id}/download?version=${version.id}`}>Download</a></Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

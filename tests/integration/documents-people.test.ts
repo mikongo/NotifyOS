@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
+import JSZip from "jszip";
+import { viewDocument } from "../../packages/services/src/document-view";
 import {
   addVersion, archiveDocument, downloadVersion, getDocument, listDocuments, reindexDocument, searchDocuments, setApprovedForAi, updateDocument, uploadDocument,
 } from "../../packages/services/src/documents";
@@ -37,6 +39,40 @@ beforeEach(async () => {
 afterAll(() => prisma.$disconnect());
 
 describe("uploading and versions", () => {
+  it("finds a document by its name, even with no readable text, and only for people who may open it", async () => {
+    const marketing = await prisma.role.findUniqueOrThrow({ where: { name: "MARKETING" } });
+    const scan = await uploadDocument(prisma, marketer, { filename: "scan.png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]), title: "6 October 2026 Bank Statement", visibility: "ROLES", roleIds: [marketing.id] });
+    const found = await searchDocuments(prisma, marketer, { query: "6 OCTOBER 2026 BANK STATEMENT" });
+    expect(found.named).toEqual([{ documentId: scan.id, title: "6 October 2026 Bank Statement", filename: "scan.png" }]);
+    expect((await searchDocuments(prisma, marketer, { query: "november statement" })).named).toEqual([]);
+    expect((await searchDocuments(prisma, member, { query: "bank statement" })).named).toEqual([]);
+  });
+
+  it("shows Word, Excel, slides and text on screen, and only to people who may open them", async () => {
+    const word = await uploadDocument(prisma, marketer, { filename: "brief.docx", bytes: await makeDocx(["Launch brief"]) });
+    const page = await viewDocument(prisma, marketer, word.id);
+    expect(page).toMatchObject({ kind: "page" });
+    expect(page?.kind === "page" && page.html).toContain("<p>Launch brief</p>");
+
+    const book = new JSZip();
+    book.file("xl/workbook.xml", '<workbook><sheets><sheet name="Budget &amp; plan" sheetId="1" r:id="rId1"/></sheets></workbook>');
+    book.file("xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
+    book.file("xl/sharedStrings.xml", "<sst><si><t>Item</t></si></sst>");
+    book.file("xl/worksheets/sheet1.xml", '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"/><c r="C1"><v>1500.10</v></c></row></sheetData></worksheet>');
+    const sheet = await uploadDocument(prisma, marketer, { filename: "budget.xlsx", bytes: await book.generateAsync({ type: "uint8array" }) });
+    expect(await viewDocument(prisma, marketer, sheet.id)).toMatchObject({ kind: "sheets", sheets: [{ name: "Budget & plan", rows: [["Item", "", "1500.10"]] }] });
+
+    const deck = new JSZip();
+    deck.file("ppt/slides/slide1.xml", "<p:sld><a:p><a:r><a:t>Hello </a:t></a:r><a:r><a:t>investors</a:t></a:r></a:p></p:sld>");
+    const talk = await uploadDocument(prisma, marketer, { filename: "talk.pptx", bytes: await deck.generateAsync({ type: "uint8array" }) });
+    expect(await viewDocument(prisma, marketer, talk.id)).toMatchObject({ kind: "slides", slides: [["Hello investors"]] });
+
+    const notes = await uploadDocument(prisma, marketer, { filename: "notes.txt", bytes: makeText("<script>plain</script>"), visibility: "ROLES", roleIds: [(await prisma.role.findUniqueOrThrow({ where: { name: "MARKETING" } })).id] });
+    expect(await viewDocument(prisma, marketer, notes.id)).toMatchObject({ kind: "text", text: "<script>plain</script>" });
+    await expect(viewDocument(prisma, member, notes.id)).rejects.toThrow(/not found/);
+    expect(await prisma.auditLog.count({ where: { action: "document.view", entityId: notes.id } })).toBe(1);
+  });
+
   it("downloads under the document's current name, keeping the file's extension", async () => {
     const document = await uploadDocument(prisma, marketer, { filename: "draft.pdf", bytes: makePdf(["Plan"]) });
     expect((await downloadVersion(prisma, marketer, document.id)).filename).toBe("draft.pdf");

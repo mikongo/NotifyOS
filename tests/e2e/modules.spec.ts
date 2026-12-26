@@ -354,8 +354,8 @@ test.describe.serial("documents", () => {
     await uploadFrom(page, "brand.pdf", "application/pdf", Buffer.from(makePdf(["Introduction to the brand", "Always use the teal logo on dark backgrounds"])), "Brand guide");
     await expect(page.getByTestId("document-Brand guide")).toBeVisible();
 
-    await page.getByLabel("Search inside documents").fill("teal logo");
-    await page.getByLabel("Search inside documents").press("Enter");
+    await page.getByLabel("Search documents").fill("teal logo");
+    await page.getByLabel("Search documents").press("Enter");
     const result = page.getByTestId("search-result").first();
     await expect(result).toContainText("Brand guide");
     await expect(result).toContainText("page 2");
@@ -384,6 +384,12 @@ test.describe.serial("documents", () => {
     await expect(admin.page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
     documentUrl = new URL(admin.page.url()).pathname;
     const id = documentUrl.split("/").pop();
+    // A PDF shows on the page, framed by this site only.
+    await expect(admin.page.getByTestId("document-contents").locator("iframe")).toBeVisible();
+    const shown = await admin.page.request.get(`/api/v1/documents/${id}/preview`);
+    expect(shown.headers()["content-type"]).toBe("application/pdf");
+    expect(shown.headers()["content-disposition"]).toBe("inline");
+    expect(shown.headers()["x-frame-options"]).toBe("SAMEORIGIN");
 
     const download = await admin.page.request.get(`/api/v1/documents/${id}/download`);
     expect(download.status()).toBe(200);
@@ -424,6 +430,10 @@ test.describe.serial("documents", () => {
     await expect(member.page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
     await expect(member.page.getByTestId("document-Secret plan")).toHaveCount(0);
     await expect(member.page.getByTestId("document-Brand guide")).toBeVisible();
+    await member.page.goto("/documents?q=Secret+plan");
+    await expect(member.page.getByTestId("name-match")).toHaveCount(0);
+    await member.page.goto("/documents?q=brand+guide");
+    await expect(member.page.getByTestId("name-match").filter({ hasText: "Brand guide" })).toBeVisible();
     await member.page.goto("/documents?q=zebra");
     await expect(member.page.getByTestId("search-results")).toContainText("Nothing found");
     const secretId = secretUrl.split("/").pop();
