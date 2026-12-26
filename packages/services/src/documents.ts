@@ -225,12 +225,12 @@ export function downloadName(title: string, filename: string) {
   return name.toLowerCase().endsWith(extension.toLowerCase()) ? name : `${name}${extension}`;
 }
 
-export async function downloadVersion(db: PrismaClient, actor: AuthUser, documentId: string, versionId?: string) {
+export async function downloadVersion(db: PrismaClient, actor: AuthUser, documentId: string, versionId?: string, action: "document.download" | "document.view" = "document.download") {
   const document = await accessibleDocument(db, actor, documentId);
   const id = versionId ?? document.currentVersionId;
   const version = id ? await db.documentVersion.findFirst({ where: { id, documentId }, include: { blob: true } }) : null;
   if (!version?.blob) throw notFound("That version does not exist");
-  await audit(db, { actorId: actor.id, action: "document.download", entity: "Document", entityId: documentId, meta: { version: version.version } });
+  await audit(db, { actorId: actor.id, action, entity: "Document", entityId: documentId, meta: { version: version.version } });
   const content = version.blob.storageKey ? await getFile(version.blob.storageKey) : version.blob.content;
   if (!content) throw notFound("That file is missing");
   return { filename: downloadName(document.title, version.filename), mimeType: version.mimeType, content };

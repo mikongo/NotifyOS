@@ -27,7 +27,7 @@ export function PostReview({ copy, attachments, folderUrl }: { copy: ContentCopy
         <ul className="space-y-1">
           {attachments.map((a) => (
             <li key={a.versionId}>
-              <a className="underline" href={`/api/v1/documents/${a.documentId}/download?version=${a.versionId}`}>{a.title}</a>
+              <a className="underline" href={`/documents/${a.documentId}?version=${a.versionId}`}>{a.title}</a>
               <span className="text-muted-foreground"> ({a.filename}, version {a.version}{a.current ? "" : ", since replaced"})</span>
             </li>
           ))}

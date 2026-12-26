@@ -384,6 +384,12 @@ test.describe.serial("documents", () => {
     await expect(admin.page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
     documentUrl = new URL(admin.page.url()).pathname;
     const id = documentUrl.split("/").pop();
+    // A PDF shows on the page, framed by this site only.
+    await expect(admin.page.getByTestId("document-contents").locator("iframe")).toBeVisible();
+    const shown = await admin.page.request.get(`/api/v1/documents/${id}/preview`);
+    expect(shown.headers()["content-type"]).toBe("application/pdf");
+    expect(shown.headers()["content-disposition"]).toBe("inline");
+    expect(shown.headers()["x-frame-options"]).toBe("SAMEORIGIN");
 
     const download = await admin.page.request.get(`/api/v1/documents/${id}/download`);
     expect(download.status()).toBe(200);
