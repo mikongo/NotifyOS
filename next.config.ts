@@ -25,6 +25,10 @@ const nextConfig: NextConfig = {
       // Sandboxed, so an uploaded file can never run in this site's origin.
       source: "/api/v1/documents/:id/download",
       headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; frame-ancestors 'none'" }],
+    }, {
+      // An image shown on screen. Opened on its own it is still sandboxed.
+      source: "/api/v1/documents/:id/preview",
+      headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; frame-ancestors 'none'" }],
     }];
   },
 };

@@ -31,7 +31,7 @@ export default async function MarketingApprovalsPage() {
             <p className="text-xs text-muted-foreground">Requested by {item.requester.name ?? item.requester.email} on {formatDate(item.createdAt)}</p>
           </div>
           {posts.has(item.id) && <PostReview {...posts.get(item.id)!} folderUrl={folderUrl} />}
-          {item.requestedBy === user.id ? <p className="text-sm text-muted-foreground">Someone else must decide your request.</p> : <ApprovalActions id={item.id} canRequestChanges={posts.has(item.id)} />}
+          {item.requestedBy === user.id ? <p className="text-sm text-muted-foreground">Someone else must decide your request.</p> : <ApprovalActions id={item.id} canRequestChanges={posts.has(item.id)} contentId={posts.has(item.id) ? item.entityId : undefined} />}
         </article>
       ))}
     </div>

@@ -18,6 +18,8 @@ Done: Phases 1-8 (see docs/architecture/backend.md). Existing, tested: accountin
 - Agents read documents only through searchDocuments with forAgent: true.
 - Agents reach data only through typed tools in agent-tools.ts. A financial or external tool is level 3, so it goes through approval, and anything that changes data needs a summarise function.
 - OpenAI is reached only through openai.ts and embeddings.ts. A missing key raises a clear error; nothing is ever simulated.
+- Anthropic is reached only through claude.ts. Agents whose model starts "claude-" run there, through the same runner, tools and approvals as the rest.
+- The marketing team's tools write as the "Marketing agents" user, so the person asking can approve the result. They never approve, publish or send.
 - Workflow handlers change data only inside their transaction, so a retry cannot repeat a side effect. New events go through emitWorkflow.
 - Never list documents or their text except through documentAccessFilter in documents.ts.
 - postEntry in ledger.ts is the only way to reach the ledger. Database triggers refuse any change to a posted journal; never work around them.

@@ -38,7 +38,7 @@ async function send(path: string, what: string, init: RequestInit, timeoutMs: nu
 
 export type ResponseItem = Record<string, unknown>;
 export type FunctionTool = { type: "function"; name: string; description: string; parameters: unknown; strict: false };
-export type ModelRequest = { model: string; instructions: string; input: ResponseItem[]; tools: FunctionTool[] };
+export type ModelRequest = { model: string; instructions: string; input: ResponseItem[]; tools: FunctionTool[]; /** Only Claude agents set this. */ webSearch?: boolean };
 export type FunctionCall = { type: "function_call"; call_id: string; name: string; arguments: string };
 export type ModelResponse = { output: ResponseItem[]; usage?: { input_tokens?: number; output_tokens?: number } };
 export type ResponsesClient = (request: ModelRequest) => Promise<ModelResponse>;
@@ -118,6 +118,9 @@ export const MODEL_PRICES: Record<string, { input: string; output: string }> = {
   "gpt-5.4-mini": { input: "0.75", output: "4.50" },
   "gpt-6-luna": { input: "0.10", output: "0.50" },
   "gpt-5.4-nano": { input: "0.20", output: "1.25" },
+  // From Anthropic's pricing, for the agents that run on Claude. Web searches are billed on top and not counted here.
+  "claude-opus-5-6": { input: "4.00", output: "20.00" },
+  "claude-sonnet-5-6": { input: "2.00", output: "10.00" },
 };
 
 export function costOf(model: string, inputTokens: number, outputTokens: number): string | null {

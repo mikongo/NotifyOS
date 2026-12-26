@@ -200,6 +200,19 @@ test.describe.serial("marketing and partnerships", () => {
     await writer.context.close();
   });
 
+  test("the sidebar offers the marketing team as Agent and the OpenAI Sekani as Assistant", async ({ page }) => {
+    await login(page, MARKETER);
+    await page.goto("/marketing");
+    const chat = page.getByTestId("agent-chat");
+    const who = page.getByRole("group", { name: "Who to talk to" });
+    await expect(who.getByRole("button", { name: "Agent" })).toHaveAttribute("aria-pressed", "true");
+    await expect(chat.getByLabel("Agent", { exact: true })).toHaveValue("content-creator");
+    await expect(chat.getByText("ANTHROPIC_API_KEY is not set")).toBeVisible();
+    await who.getByRole("button", { name: "Assistant" }).click();
+    await expect(chat.getByLabel("Agent", { exact: true })).toHaveValue("marketing");
+    await expect(chat.getByLabel("Message to Sekani")).toBeEnabled();
+  });
+
   test("an admin makes, sees once and turns off the marketing agents' key", async ({ page }) => {
     await login(page, ADMIN);
     await page.goto("/admin/integrations");
@@ -422,6 +435,19 @@ test.describe.serial("documents", () => {
     expect(refused.status()).toBe(403);
     await member.page.goto(secretUrl);
     await expect(member.page.locator("body")).toContainText(/could not be found|404/i);
+
+    // The owner renames it and opens it to everyone.
+    const owner = await session(browser, MARKETER);
+    await owner.page.goto(secretUrl);
+    await owner.page.getByRole("button", { name: "Rename and access" }).click();
+    await dialog(owner.page).getByLabel("Name").fill("Shared plan");
+    await dialog(owner.page).getByLabel("Everyone with document access").check();
+    await dialog(owner.page).getByRole("button", { name: "Save" }).click();
+    await expect(owner.page.getByRole("heading", { name: "Shared plan" })).toBeVisible();
+    await owner.context.close();
+    await member.page.goto(secretUrl);
+    await expect(member.page.getByRole("heading", { name: "Shared plan" })).toBeVisible();
+    await expect(member.page.getByRole("button", { name: "Rename and access" })).toHaveCount(0);
     await member.context.close();
   });
 

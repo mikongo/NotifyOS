@@ -11,6 +11,9 @@ const body = z.object({
   page: z.string().max(200).regex(/^\/[A-Za-z0-9/_-]*$/, "Send the page path only").optional(),
 }).strict();
 
+// A marketing agent reading and searching can take a few minutes.
+export const maxDuration = 300;
+
 // Each request can cost money, so this limit is deliberately low enough to catch a runaway script.
 export const POST = secured({ permission: "agents.use", body, status: 201, rateLimit: { limit: 60, windowSeconds: 60 } }, ({ user, body, params }) =>
   runAgent(db, user, { agentKey: params.key, message: body.message, conversationId: body.conversationId, source: body.source, page: body.page }));

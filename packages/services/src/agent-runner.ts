@@ -1,10 +1,11 @@
 import Decimal from "decimal.js";
 import { Prisma, type AgentRun, type AgentToolCallStatus, type PrismaClient } from "@prisma/client";
 import { memoryContext, memoryEmbedder, recallMemories, rememberRun, type Memory } from "./agent-memory";
-import { agentDefinition } from "./agent-registry";
+import { agentDefinition, ensureClaudeAgents } from "./agent-registry";
 import { AGENT_TOOLS, findTool, toolJsonSchema, type AgentTool, type ToolContext } from "./agent-tools";
 import { requestApproval } from "./approvals";
 import { audit } from "./audit";
+import { CLAUDE_MISSING, claudeConfigured, claudeMessages, isClaudeModel } from "./claude";
 import type { Embedder } from "./embeddings";
 import { AppError, conflict, forbidden, notConfigured, notFound } from "./errors";
 import { pageContextLine } from "./feature-guide";
@@ -25,7 +26,7 @@ const GROUND_RULES = `You are an agent inside Notify OS, the internal system of 
 - Only state figures and facts a tool returned, exactly as returned. If you do not have something, say so.
 - Money is exact text such as "1500.00". Do not round it, convert it or add up different currencies.
 - A tool can report that an action is awaiting confirmation or approval. Then it has NOT happened yet, and you must say so.
-Keep replies short and in plain language.`;
+Keep replies short and in plain language. Write plain text without Markdown: the chat shows asterisks and # signs as they are.`;
 
 /** Without this the model guesses what "Friday" or "this month" means. The company works in Nairobi time. */
 export function todayLine(now = new Date()) {
@@ -118,11 +119,13 @@ async function requestCallApproval(db: PrismaClient, user: AuthUser, run: { id: 
 
 export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput & Internal, client?: ResponsesClient, deps: RunDeps = {}) {
   if (!hasPermission(user, "agents.use")) throw forbidden();
+  if (isClaudeModel(agentDefinition(input.agentKey)?.model ?? "")) await ensureClaudeAgents(db);
   const agent = await db.agent.findUnique({ where: { key: input.agentKey } });
   if (!agent) throw notFound("That agent does not exist");
   if (!agent.enabled) throw conflict(`The ${agent.name} agent is turned off`);
-  if (!client && !openAiConfigured()) throw notConfigured(OPENAI_MISSING);
-  const send = client ?? openAiResponses();
+  const claude = isClaudeModel(agent.model);
+  if (!client && !(claude ? claudeConfigured() : openAiConfigured())) throw notConfigured(claude ? CLAUDE_MISSING : OPENAI_MISSING);
+  const send = client ?? (claude ? claudeMessages() : openAiResponses());
   const message = input.message.trim().slice(0, MAX_INPUT_CHARS);
 
   if (agent.monthlyBudgetUsd) {
@@ -160,7 +163,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   let outputTokens = 0;
   const totals = () => ({ inputTokens, outputTokens, costUsd: costOf(agent.model, inputTokens, outputTokens), finishedAt: new Date() });
   const context: ToolContext = {
-    db, user, embedder, conversationId: run.conversationId,
+    db, user, embedder, conversationId: run.conversationId, agentKey: agent.key,
     askAgent: (input.depth ?? 0) === 0 ? async (key, question) => {
       const child = await runAgent(db, user, { agentKey: key, message: question, parentRunId: run.id, conversationId: run.conversationId, maxLevel: 1, depth: 1 }, client, { embedder: null });
       return child.output ?? "";
@@ -178,6 +181,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
         instructions: `${GROUND_RULES}\n${todayLine()}\n\nYou are Sekani, the Notify Labs assistant, working here as the ${agent.name} agent. ${agent.instructions}${pageLine ? `\n${pageLine}` : ""}${memoryContext(remembered)}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`,
         input: items,
         tools: canCallTools ? allowed.map(asFunctionTool) : [],
+        ...(claude && agentDefinition(agent.key)?.webSearch ? { webSearch: true } : {}),
       });
       inputTokens += response.usage?.input_tokens ?? 0;
       outputTokens += response.usage?.output_tokens ?? 0;
@@ -260,6 +264,7 @@ export async function agentUsage(db: PrismaClient, now = new Date()) {
 }
 
 export async function listAgents(db: PrismaClient, user: AuthUser) {
+  await ensureClaudeAgents(db);
   const agents = await db.agent.findMany({ orderBy: { name: "asc" } });
   return agents.map((agent) => ({
     id: agent.id, key: agent.key, name: agent.name, description: agent.description, enabled: agent.enabled, maxLevel: agent.maxLevel, model: agent.model, maxToolCalls: agent.maxToolCalls,
@@ -301,7 +306,7 @@ async function finishCall(db: PrismaClient, user: AuthUser | null, call: LoadedC
   const parsed = item.schema.safeParse(call.arguments);
   if (!parsed.success) return fail("The stored arguments are no longer valid");
   try {
-    const result = await item.run({ db, user }, parsed.data as never);
+    const result = await item.run({ db, user, agentKey: call.run.agent.key }, parsed.data as never);
     await db.agentToolCall.update({ where: { id: call.id }, data: { status: "EXECUTED", result: jsonSafe(result), error: null, finishedAt: new Date() } });
     await audit(db, { actorId: user.id, action: `agent.${item.name}`, entity: "AgentRun", entityId: call.runId, meta: { agent: call.run.agent.key, toolCallId: call.id, approved } });
     return { ok: true as const };

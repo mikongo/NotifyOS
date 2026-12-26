@@ -60,6 +60,24 @@ Tools: `list_launched_campaigns`, `campaign_results`, `save_document`, `save_dra
   them when asking for approval. Notify OS records only the names, so it cannot tell if such a file changes later.
 - A calendar item has no field for the post's text. It is stored with the approval request.
 
+## The team inside Notify OS
+
+The same five agents also run inside Notify OS on Claude, from the Sekani sidebar on the Marketing pages (**Agent**;
+**Assistant** is the OpenAI Sekani). Save an Anthropic API key in Admin → Integrations to turn them on. It is billed
+per use, separately from a claude.ai plan.
+
+- What they save belongs to the "Marketing agents" user, so the person who asked can approve it. Suspending that user
+  stops them.
+- **Request changes** on a post the team wrote has the Content Creator revise it and ask again.
+- They cannot approve, publish, schedule or send anything, and cannot make images. The Market Researcher can search
+  the web.
+- To put a PNG, JPEG or WebP design next to its caption, upload it (up to 4 MB) with the same key, then pass the
+  returned `documentId` in `documentIds` when asking for approval:
+
+```
+curl -X POST "https://notify-os.vercel.app/api/v1/mcp/upload?agent=creative-designer&campaignId=<id>&title=Poster&filename=poster.png" -H "Authorization: Bearer $NOTIFY_MARKETING_KEY" --data-binary @poster.png
+```
+
 ## Known limits today
 
 - A person with `marketing.write` can still set an item to Scheduled by hand. It shows no "Approved by".

@@ -29,6 +29,8 @@ export default defineConfig({
     // The standalone server is what production runs, so this also proves native modules and Prisma are bundled.
     command: "npx next build && node scripts/prepare-standalone.mjs && node scripts/start-isolated.mjs",
     env: { PORT: String(PORT), HOSTNAME: "localhost", AUTH_URL: `http://localhost:${PORT}`, OPENAI_API_KEY: "stub-key-not-real", OPENAI_BASE_URL: `http://localhost:${STUB_PORT}/v1`, OPENAI_EMBEDDINGS: "off",
+      // Empty, so no browser test can ever reach Claude.
+      ANTHROPIC_API_KEY: "",
       PAYSTACK_SECRET_KEY: "stub-paystack-key-not-real", PAYSTACK_BASE_URL: `http://localhost:${STUB_PORT}/paystack`,
       MPESA_CONSUMER_KEY: "stub", MPESA_CONSUMER_SECRET: "stub", MPESA_SHORTCODE: "174379", MPESA_PASSKEY: "stub", MPESA_CALLBACK_TOKEN: "stub-callback-token", MPESA_BASE_URL: `http://localhost:${STUB_PORT}/mpesa`,
       VERCEL_TOKEN: "stub-vercel-token-not-real", VERCEL_PROJECT_ID: "prj_stub", VERCEL_BASE_URL: `http://localhost:${STUB_PORT}/vercel` },

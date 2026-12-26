@@ -37,6 +37,13 @@ beforeEach(async () => {
 afterAll(() => prisma.$disconnect());
 
 describe("uploading and versions", () => {
+  it("downloads under the document's current name, keeping the file's extension", async () => {
+    const document = await uploadDocument(prisma, marketer, { filename: "draft.pdf", bytes: makePdf(["Plan"]) });
+    expect((await downloadVersion(prisma, marketer, document.id)).filename).toBe("draft.pdf");
+    await updateDocument(prisma, marketer, document.id, { title: "Q1 plan: final/approved" });
+    expect((await downloadVersion(prisma, marketer, document.id)).filename).toBe("Q1 plan- final-approved.pdf");
+  });
+
   it("stores, parses and returns the exact bytes, without loading them into listings", async () => {
     const bytes = makePdf(["The travel policy applies", "Mileage is reimbursed monthly"]);
     const document = await uploadDocument(prisma, marketer, { filename: "travel.pdf", bytes, title: "Travel" });

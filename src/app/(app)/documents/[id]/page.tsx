@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getDocument } from "@services/documents";
+import { listRoles } from "@services/identity";
 import { AppError } from "@services/errors";
 import { hasPermission } from "@services/rbac";
 import { ActionButton } from "@/components/action-button";
@@ -11,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDate } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
-import { UploadDocument } from "../document-forms";
+import { EditDocument, UploadDocument } from "../document-forms";
 
 const SEARCH_STATUS: Record<string, string> = { PARSED: "Searchable", UNSUPPORTED: "Stored, not searchable", FAILED: "Could not read the text" };
 const EMBED_STATUS: Record<string, string> = { DONE: "Vector search on", NOT_CONFIGURED: "Keyword only: OPENAI_API_KEY is not set", FAILED: "Embedding failed", NONE: "" };
@@ -27,6 +28,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   });
   const canChange = hasPermission(user, document.isHr ? "hr.write" : "documents.write");
   const canApprove = hasPermission(user, "documents.approve");
+  const roles = canChange && !document.isHr ? (await listRoles(db)).map((role) => ({ id: role.id, name: role.name })) : [];
   const current = document.versions.find((version) => version.id === document.currentVersionId);
 
   return (
@@ -34,6 +36,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
       <PageHeader title={document.title} description={[document.category, document.owner.name ?? document.owner.email, `Updated ${formatDate(document.updatedAt)}`].filter(Boolean).join(" · ")}>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" asChild><a href={`/api/v1/documents/${document.id}/download`}>Download</a></Button>
+          {canChange && <EditDocument roles={roles} document={{ id: document.id, title: document.title, category: document.category, description: document.description, isHr: document.isHr, visibility: document.visibility, roleIds: document.roleAccess.map((access) => access.role.id) }} />}
           {canChange && <UploadDocument documentId={document.id} />}
           {canChange && <ActionButton url={`/api/v1/documents/${document.id}`} method="DELETE" label="Archive" confirm="Archive this document? It will disappear from lists and search." redirectTo="/documents" />}
         </div>

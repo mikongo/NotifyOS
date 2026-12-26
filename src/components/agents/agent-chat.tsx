@@ -79,8 +79,11 @@ export function AgentChat({ initialAgent = "guide", contacts = false, headerEnd,
   const isOn = (key: string) => !!data?.agents.some((item) => item.key === key && item.enabled);
   const offered = (roster ?? data?.agents.filter((item) => item.enabled) ?? []).map((item) => ({ ...item, on: isOn(item.key) }));
   const agent = offered.find((item) => item.key === agentKey);
-  const off = data !== null && !data.openAiConfigured;
-  const ready = !!data?.openAiConfigured && isOn(agentKey);
+  // Each agent runs on one provider, and needs that provider's key.
+  const onClaude = !!data?.agents.find((item) => item.key === agentKey)?.model.startsWith("claude-");
+  const configured = !!data && (onClaude ? data.claudeConfigured : data.openAiConfigured);
+  const off = data !== null && !configured;
+  const ready = configured && isOn(agentKey);
 
   function choose(key: string) {
     setPicking(false);
@@ -194,7 +197,7 @@ export function AgentChat({ initialAgent = "guide", contacts = false, headerEnd,
 
         {picking ? list : (
         <>
-        {off && <div className="p-3 pb-0"><Alert>OPENAI_API_KEY is not set, so Sekani is off. Add it on the server to turn it on.</Alert></div>}
+        {off && <div className="p-3 pb-0"><Alert>{onClaude ? "ANTHROPIC_API_KEY is not set, so your marketing agents are off. Add it in Admin → Integrations." : "OPENAI_API_KEY is not set, so Sekani is off. Add it on the server to turn it on."}</Alert></div>}
 
         <div className="chat-wall min-h-32 flex-1 space-y-2 overflow-y-auto p-3 sm:px-5" aria-live="polite" data-testid="agent-turns">
           {turns.length === 0 && !busy && (intro ? <div className="mr-8"><div className={cn(bubble, "rounded-tl-sm bg-(--chat-in)")}>{intro}</div></div> : <SekaniCheckIn onSuggest={(text) => void send(undefined, text)} disabled={busy || !ready} />)}
@@ -279,7 +282,7 @@ export function AgentChat({ initialAgent = "guide", contacts = false, headerEnd,
                 <SendHorizontal className="size-5" />
               </Button>
             ) : (
-              <Button type="button" size="icon" aria-label="Record a voice message" className="size-11 shrink-0 rounded-full bg-(--chat-action) text-white hover:bg-(--chat-action)/90" disabled={!ready || voice.state === "writing"} onClick={() => void voice.start()}>
+              <Button type="button" size="icon" aria-label="Record a voice message" className="size-11 shrink-0 rounded-full bg-(--chat-action) text-white hover:bg-(--chat-action)/90" disabled={!ready || !data?.openAiConfigured || voice.state === "writing"} onClick={() => void voice.start()}>
                 {voice.state === "writing" ? <Loader2 className="size-5 animate-spin" /> : <Mic className="size-5" />}
               </Button>
             )}
