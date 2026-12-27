@@ -39,3 +39,5 @@ Done: Phases 1-8 (see docs/architecture/backend.md). Existing, tested: accountin
 - Merging CRM records archives the duplicate, never deletes it. Merging an organisation with invoices also needs finance.write.
 - Fundraising agents never choose, approve or submit: pursuing, approving one exact version (owner only) and recording a submission are people's actions in fundraising.ts. A new draft ends the approval.
 - The Supervisor board (team-board.ts) shows only counts from saved records. "Pause all" is enforced in agent-runner.ts and the marketing MCP, not just on screen.
+- Fundraising autopilot (fundraising-planning.ts) only reminds and searches, as the person who switched it on. The cron route runs only with CRON_SECRET. Work blocks go on the owner's calendar, all of them or none.
+- Social posting goes through social.ts: a person with marketing.approve, the exact approved versions, once only. Agents get no posting tool.

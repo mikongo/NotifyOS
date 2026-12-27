@@ -55,7 +55,7 @@ export const FEATURES: Feature[] = [
   { key: "fundraising", name: "Fundraising & Events", path: "/fundraising", permission: "fundraising.read",
     what: "Finds grants, competitions, accelerators, events and calls, prepares applications with a team of agents, and tracks them to a result.",
     howTo: ["Add an opportunity by pasting its link, or ask the Opportunity Scout to search.", "Choose whether to pursue it and who owns it; dates are worked out from the deadline and their hours.", "The owner approves one exact version, sends it themselves and records the proof."],
-    pages: { "/fundraising/about": "The company facts and proof the agents are allowed to use." } },
+    pages: { "/fundraising": "The year at a glance: target, amount raised, what is being applied for and what needs you.", "/fundraising/opportunities": "Every opportunity, the one to start soonest first.", "/fundraising/agents": "The five agents and what each is doing.", "/fundraising/about": "The company facts and proof the agents are allowed to use." } },
   { key: "marketing", name: "Marketing", path: "/marketing", permission: "marketing.read",
     what: "Campaigns and the content plan, and what each campaign actually returned.",
     howTo: ["Create a campaign with its budget and dates.", "Plan content items for it. Nothing is ever published from here."],

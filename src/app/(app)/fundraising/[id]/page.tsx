@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getFunding, listFundingOwners, OPEN_STATUSES } from "@services/fundraising";
+import { draftDocuments, getFunding, listFundingOwners, OPEN_STATUSES } from "@services/fundraising";
+import { formatMoney } from "@services/money";
 import { hasPermission } from "@services/rbac";
 import * as S from "@services/schemas";
 import { ActionButton } from "@/components/action-button";
@@ -9,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
-import { HandOver, Pursue, RecordResult, RecordSubmission } from "../_components/forms";
+import { Blockers, DecideLater, HandOver, Pursue, RecordResult, RecordSubmission } from "../_components/forms";
 import { label } from "../_components/labels";
 
 const TASKS = [
@@ -30,18 +31,20 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const owners = write ? (await listFundingOwners(db)).map((o) => ({ value: o.id, label: o.name ?? o.email })) : [];
   const actions = `/api/v1/funding/${item.id}/actions`;
   const draft = item.drafts[0];
+  const used = draft ? await draftDocuments(db, user, draft.documentIds) : [];
   const workable = item.status !== "NEW" && item.status !== "SUBMITTED" && OPEN_STATUSES.includes(item.status);
   const facts: [string, string][] = [
-    ["Organiser", item.organiser], ["Kind", label(item.kind)], ["Closes", formatDate(item.deadline)], ["Deadline checked", formatDate(item.deadlineCheckedOn)],
+    ["Organiser", item.organiser], ["Kind", label(item.kind)],
+    ["Amount sought", item.amountSought && item.currency ? formatMoney(item.amountSought.toFixed(2), item.currency) : ""], ["Amount awarded", item.amountAwarded && item.currency ? formatMoney(item.amountAwarded.toFixed(2), item.currency) : ""], ["Closes", formatDate(item.deadline)], ["Deadline checked", formatDate(item.deadlineCheckedOn)],
     ["Internal deadline", formatDate(item.internalDeadline)], ["Start by", formatDate(item.startBy)], ["Eligibility", label(item.eligibility)],
     ["Fit", item.alignmentScore === null ? "" : `${item.alignmentScore} out of 100`], ["Ready?", label(item.readiness)], ["Owner", item.owner?.name ?? item.owner?.email ?? ""],
-    ["Region", item.region ?? ""], ["Place", item.place ?? ""], ["Benefits", item.benefits ?? ""], ["Cost", item.cost ?? ""], ["Matches", item.matches ?? ""],
+    ["Region", item.region ?? ""], ["Place", item.place ?? ""], ["Benefits", item.benefits ?? ""], ["Cost", item.cost ?? ""], ["Matches", item.matches ?? ""], ["Ask again on", formatDate(item.reviewOn)],
   ];
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <Link href="/fundraising" className="text-sm text-muted-foreground underline">All opportunities</Link>
+          <Link href="/fundraising/opportunities" className="text-sm text-muted-foreground underline">All opportunities</Link>
           <h1 className="text-2xl font-semibold">{item.name}</h1>
           <a href={item.officialLink} target="_blank" rel="noreferrer noopener" className="text-sm break-all text-link underline">{item.officialLink}</a>
         </div>
@@ -50,11 +53,14 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
 
       {write && (
         <div className="flex flex-wrap items-start gap-2">
-          {(item.status === "NEW" || item.status === "PASSED") && item.eligibility !== "NOT_ELIGIBLE" && <Pursue id={item.id} owners={owners} me={user.id} />}
+          {(item.status === "NEW" || item.status === "PASSED") && item.eligibility !== "NOT_ELIGIBLE" && <Pursue id={item.id} owners={owners} me={user.id} amount={item.amountSought?.toFixed(2)} currency={item.currency} />}
+          {item.status === "NEW" && <DecideLater id={item.id} />}
+          {workable && <ActionButton url={actions} body={{ action: "book_time" }} label="Book work time" confirm="Add work blocks to the owner's calendar? Blocks booked before are replaced." />}
+          {workable && <Blockers id={item.id} doItMyself={item.doItMyself} blockedBy={item.blockedBy} />}
           {(item.status === "NEW" || workable) && <ActionButton url={actions} body={{ action: "pass" }} label={item.status === "NEW" ? "Pass" : "Drop"} confirm="Stop working on this opportunity?" />}
           {workable && draft?.verdict && draft.verdict !== "NOT_READY" && item.status !== "WAITING_APPROVAL" && item.status !== "APPROVED" && <ActionButton url={actions} body={{ action: "request_approval" }} label={`Ask the owner to approve version ${draft.version}`} variant="default" />}
           {item.status === "APPROVED" && item.ownerId === user.id && <RecordSubmission id={item.id} />}
-          {item.status === "SUBMITTED" && <RecordResult id={item.id} />}
+          {item.status === "SUBMITTED" && <RecordResult id={item.id} currency={item.currency} />}
           {workable && <HandOver id={item.id} owners={owners} />}
           {item.transferToId === user.id && (
             <>
@@ -65,6 +71,9 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
         </div>
       )}
       {item.status === "WAITING_APPROVAL" && <p className="rounded-lg bg-waiting px-4 py-2 text-sm text-waiting-foreground">Waiting for the owner to approve version {draft?.version}. {hasPermission(user, "approvals.decide") && <Link href="/approvals" className="underline">Open Approvals</Link>}</p>}
+
+      {item.blockedBy && <p className="rounded-lg bg-waiting px-4 py-2 text-sm text-waiting-foreground">Waiting on: {item.blockedBy}</p>}
+      {item.doItMyself && <p className="rounded-lg border bg-card px-4 py-2 text-sm">Only the owner can: {item.doItMyself}</p>}
 
       <dl className="grid gap-x-6 gap-y-3 rounded-[18px] border bg-card p-5 sm:grid-cols-2 lg:grid-cols-3">
         {facts.filter(([, value]) => value).map(([name, value]) => <div key={name}><dt className="text-xs text-muted-foreground">{name}</dt><dd className="text-sm">{value}</dd></div>)}
@@ -80,6 +89,17 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
 
       <Text title="Breakdown" body={item.breakdown} empty="The Opportunity Analyst has not broken this down yet." />
       <Text title="Winning formula" body={item.formula} empty="Written after someone chooses to pursue it." />
+      {used.length > 0 && (
+        <section className="rounded-[18px] border bg-card p-5">
+          <h2 className="mb-2 text-sm font-semibold">Documents used in version {draft!.version}</h2>
+          <ul className="space-y-1 text-sm">
+            {used.map((d) => (
+              <li key={d.id}><Link href={`/documents/${d.id}`} className="underline underline-offset-2">{d.title}</Link>, updated {formatDate(d.currentVersion?.createdAt ?? null)}
+                {d.currentVersion && d.currentVersion.createdAt > draft!.createdAt && <span className="font-semibold text-destructive"> (changed since this draft)</span>}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       {item.drafts.length === 0 && <Text title="Drafts" body={null} empty="No draft yet." />}
       {item.drafts.map((d, index) => (
         <details key={d.id} open={index === 0} className="rounded-[18px] border bg-card p-5">

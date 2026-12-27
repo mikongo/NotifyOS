@@ -25,7 +25,7 @@ export async function setTeamPaused(db: PrismaClient, actor: AuthUser, team: Tea
 
 export type BoardStatus = "working" | "needs-you" | "ready" | "off" | "paused";
 export type BoardAgent = { key: string; status: BoardStatus; activity: string; queue: number; done: number };
-export type Board = { agents: BoardAgent[]; paused: boolean; connected: boolean; stats: { working: number; saved: number; inFlight: number; needsYou: number } };
+export type Board = { agents: BoardAgent[]; paused: boolean; autopilot: boolean | null; connected: boolean; stats: { working: number; saved: number; inFlight: number; needsYou: number } };
 
 type Waiting = Record<string, { queue: number; needsYou: number; note?: string }>;
 
@@ -88,6 +88,8 @@ export async function teamBoard(db: PrismaClient, viewer: AuthUser, team: Team, 
     teamPaused(db, team),
     team === "fundraising" ? fundraisingWaiting(db) : marketingWaiting(db),
   ]);
+  // Null where the team has nothing that can start on its own.
+  const autopilot = team === "fundraising" ? Boolean((await db.companySetting.findUnique({ where: { key: "fundraising.autopilot" } }))?.value) : null;
   const connected = agents.every((a) => !isClaudeModel(a.model)) || claudeConfigured();
 
   const rows: BoardAgent[] = definitions.map(({ key, description }) => {
@@ -101,7 +103,7 @@ export async function teamBoard(db: PrismaClient, viewer: AuthUser, team: Team, 
   });
 
   return {
-    agents: rows, paused, connected,
+    agents: rows, paused, autopilot, connected,
     stats: { working: rows.filter((r) => r.status === "working").length, saved, inFlight: own.inFlight, needsYou: Object.values(own.waiting).reduce((sum, w) => sum + w.needsYou, 0) },
   };
 }

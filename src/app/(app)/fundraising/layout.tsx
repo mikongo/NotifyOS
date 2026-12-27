@@ -9,7 +9,7 @@ export default async function FundraisingLayout({ children }: { children: ReactN
   const user = await requireUser("fundraising.read");
   return (
     <section>
-      <SectionNav label="Fundraising sections" items={[{ href: "/fundraising", label: "Overview", exact: true, also: "^/fundraising/[0-9a-f-]{36}$" }, { href: "/fundraising/about", label: "Facts and proof" }]} />
+      <SectionNav label="Fundraising sections" items={[{ href: "/fundraising", label: "Overview", exact: true }, { href: "/fundraising/opportunities", label: "Opportunities", also: "^/fundraising/[0-9a-f-]{36}$" }, { href: "/fundraising/agents", label: "Agents" }, { href: "/fundraising/about", label: "Facts and proof" }]} />
       {children}
       {hasPermission(user, "agents.use") && (
         <TeamPanel storageKey="notify.fundraising.sekani" description="Your fundraising agents" initial="opportunity-analyst" roster={FUNDRAISING_AGENTS.map((a) => ({ key: a.key, name: a.name, description: a.does }))} />

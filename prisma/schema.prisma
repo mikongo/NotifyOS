@@ -1226,6 +1226,14 @@ model FundingOpportunity {
   submissionProof   String?
   submittedAt       DateTime?
   resultNote        String?
+  resultAt          DateTime?
+  currency          String?
+  amountSought      Decimal?           @db.Decimal(18, 2)
+  amountAwarded     Decimal?           @db.Decimal(18, 2)
+  // What only the owner can do (in person, signature, payment), and what the work is waiting on (such as an account).
+  doItMyself        String?
+  blockedBy         String?
+  reviewOn          DateTime?          @db.Date
   createdById       String             @db.Uuid
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @default(now()) @updatedAt
@@ -1243,6 +1251,7 @@ model FundingDraft {
   text          String
   review        String?
   verdict       FundingVerdict?
+  documentIds   String[]           @default([]) @db.Uuid
   createdAt     DateTime           @default(now())
   opportunity   FundingOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
 

@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { canUseAgent } from "../../packages/services/src/agent-registry";
 import { runAgent, toolsFor } from "../../packages/services/src/agent-runner";
 import { decideApproval, listApprovals, requestApproval } from "../../packages/services/src/approvals";
 import {
-  answerTransfer, getFunding, markSubmitted, offerTransfer, planDates, pursue, recordResult, requestFundingApproval, saveAnalysis, saveDraft, saveOpportunity, saveReview,
-} from "../../packages/services/src/fundraising";
+  answerTransfer, getFunding, markSubmitted, offerTransfer, planDates, pursue, recordResult, requestFundingApproval, saveAnalysis, saveDraft, saveOpportunity, saveReview, fundingOverview, saveFundingTargets } from "../../packages/services/src/fundraising";
+import { bookWorkTime, fundraisingDailyCheck, setAutopilot, weeklySearch } from "../../packages/services/src/fundraising-planning";
 import { canManagePlaybooks } from "../../packages/services/src/playbooks";
 import { loadSessionUser } from "../../packages/services/src/identity";
 import { actingFundraisingUser } from "../../packages/services/src/marketing-team";
@@ -116,6 +116,53 @@ describe("fundraising", () => {
     expect(await prisma.notification.count({ where: { userId: owner.id, body: "Issue an invoice" } })).toBe(0);
     expect(canManagePlaybooks(await actorFor("both@example.test", ["BUSINESS_DEVELOPMENT", "FUNDRAISING"]))).toBe(false);
     expect(canManagePlaybooks(other)).toBe(true);
+  });
+
+  it("adds up awards and requests against the year's target, one currency at a time", async () => {
+    const year = new Date().getUTCFullYear();
+    await saveFundingTargets(prisma, owner, { year, currency: "KES", amount: "1000000", alreadyRaised: "100000.50", applications: 4 });
+    const make = (name: string, data: object) => prisma.fundingOpportunity.create({ data: { name, organiser: name, officialLink: `https://example.org/${name}`, kind: "GRANT", createdById: owner.id, ...data } });
+    const before = await fundingOverview(prisma);
+    await make("won-kes", { status: "WON", resultAt: new Date(), submittedAt: new Date(), currency: "KES", amountAwarded: "200000.25" });
+    await make("won-usd", { status: "WON", resultAt: new Date(), currency: "USD", amountAwarded: "500" });
+    await make("asking", { status: "PREPARING", currency: "KES", amountSought: "300000" });
+    const after = await fundingOverview(prisma);
+    expect(after.raised).toBe(new Prisma.Decimal(before.raised).plus("200000.25").toFixed(2));
+    expect(after.raisedElsewhere).toEqual([{ currency: "USD", amount: "500.00" }]);
+    expect(after.pipeline).toBe(new Prisma.Decimal(before.pipeline).plus("300000").toFixed(2));
+    expect(after.percent).toBe(30);
+    expect(after.remaining).toBe(new Prisma.Decimal("1000000").minus(after.raised).toFixed(2));
+  });
+
+  it("books work in the owner's free time within the limits, or books nothing", async () => {
+    const now = new Date("2027-03-01T05:00:00.000Z"); // Monday 08:00 in Nairobi
+    const o = await prisma.fundingOpportunity.create({ data: { name: "Blocks", organiser: "Blocks", officialLink: "https://example.org/blocks", kind: "GRANT", createdById: owner.id, ownerId: owner.id, status: "PURSUING", estimatedHours: 6, doItMyself: "Sign the form", internalDeadline: new Date("2027-03-10T00:00:00.000Z") } });
+    // Busy all of Tuesday morning.
+    await prisma.calendarEvent.create({ data: { title: "Meeting", startsAt: new Date("2027-03-02T06:00:00.000Z"), endsAt: new Date("2027-03-02T09:00:00.000Z"), createdById: owner.id } });
+    const { booked } = await bookWorkTime(prisma, owner, o.id, undefined, now);
+    expect(booked.reduce((sum, b) => sum + b.hours, 0)).toBe(7);
+    expect(booked.some((b) => b.title.startsWith("DO IT MYSELF:"))).toBe(true);
+    const events = await prisma.calendarEvent.findMany({ where: { notes: `funding-work:${o.id}` } });
+    expect(events.every((e) => e.createdById === owner.id && !e.shared)).toBe(true);
+    expect(events.every((e) => e.startsAt >= new Date("2027-03-02T09:15:00.000Z"))).toBe(true);
+    await prisma.fundingOpportunity.update({ where: { id: o.id }, data: { estimatedHours: 200 } });
+    await expect(bookWorkTime(prisma, owner, o.id, undefined, now)).rejects.toThrow(/do not fit/);
+    expect(await prisma.calendarEvent.count({ where: { notes: `funding-work:${o.id}` } })).toBe(events.length);
+  });
+
+  it("reminds once, and searches at most once a week as the person who switched it on", async () => {
+    const now = new Date("2027-03-01T05:00:00.000Z");
+    await prisma.fundingOpportunity.create({ data: { name: "Soon", organiser: "Soon", officialLink: "https://example.org/soon", kind: "GRANT", createdById: owner.id, ownerId: owner.id, status: "PURSUING", startBy: new Date("2027-03-02T00:00:00.000Z"), deadline: new Date("2027-03-05T00:00:00.000Z") } });
+    expect((await fundraisingDailyCheck(prisma, now)).reminders).toBeGreaterThan(0);
+    expect((await fundraisingDailyCheck(prisma, now)).reminders).toBe(0);
+    const asked: string[] = [];
+    const search = (async (_db: unknown, user: { id: string }) => { asked.push(user.id); }) as never;
+    expect((await weeklySearch(prisma, now, search)).searched).toBe(false);
+    await setAutopilot(prisma, owner, true);
+    expect((await weeklySearch(prisma, now, search)).searched).toBe(true);
+    expect((await weeklySearch(prisma, now, search)).searched).toBe(false);
+    expect(asked).toEqual([owner.id]);
+    await setAutopilot(prisma, owner, false);
   });
 
   it("stops a paused team, and counts the board from what is saved", async () => {

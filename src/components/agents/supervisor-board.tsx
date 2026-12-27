@@ -39,11 +39,11 @@ export function SupervisorBoard({ title, subtitle, team, board, agents, about, i
     return () => clearInterval(timer);
   }, [router]);
 
-  async function setPaused(paused: boolean) {
+  async function setMode(paused: boolean, autopilot?: boolean) {
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/v1/agent-teams/${team}`, { method: "PUT", body: { paused } });
+      await api(`/api/v1/agent-teams/${team}`, { method: "PUT", body: { paused, autopilot } });
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -77,9 +77,11 @@ export function SupervisorBoard({ title, subtitle, team, board, agents, about, i
         </div>
         <div className="flex flex-col items-end gap-1">
           <div role="group" aria-label="How the team works" className="flex flex-wrap gap-1 rounded-full border bg-card p-1 text-xs font-semibold tracking-wide uppercase">
-            <button type="button" disabled title="Agents starting work on their own needs a scheduler, which is not set up yet" className="rounded-full px-3 py-1.5 text-muted-foreground opacity-50">Autopilot</button>
-            <button type="button" aria-pressed={!board.paused} disabled={busy || !canPause} onClick={() => board.paused && setPaused(false)} className={cn("rounded-full px-3 py-1.5 uppercase", !board.paused && "bg-supervisor text-supervisor-foreground")}>Ask before sending</button>
-            <button type="button" aria-pressed={board.paused} disabled={busy || !canPause} onClick={() => !board.paused && setPaused(true)} className={cn("rounded-full px-3 py-1.5 uppercase", board.paused && "bg-destructive text-primary-foreground")}>Pause all</button>
+            <button type="button" aria-pressed={!board.paused && !!board.autopilot} disabled={busy || !canPause || board.autopilot === null}
+              title={board.autopilot === null ? "This team has nothing that starts on its own yet" : "The Scout searches every week. Nothing is pursued or sent without you"}
+              onClick={() => setMode(false, true)} className={cn("rounded-full px-3 py-1.5 uppercase", board.autopilot === null && "text-muted-foreground opacity-50", !board.paused && board.autopilot && "bg-supervisor text-supervisor-foreground")}>Autopilot</button>
+            <button type="button" aria-pressed={!board.paused && !board.autopilot} disabled={busy || !canPause} onClick={() => setMode(false, board.autopilot === null ? undefined : false)} className={cn("rounded-full px-3 py-1.5 uppercase", !board.paused && !board.autopilot && "bg-supervisor text-supervisor-foreground")}>Ask before sending</button>
+            <button type="button" aria-pressed={board.paused} disabled={busy || !canPause} onClick={() => !board.paused && setMode(true)} className={cn("rounded-full px-3 py-1.5 uppercase", board.paused && "bg-destructive text-primary-foreground")}>Pause all</button>
           </div>
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         </div>

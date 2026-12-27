@@ -1572,6 +1572,83 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Invalid" }
+  /funding/targets:
+    put:
+      summary: "Set a year's fundraising targets"
+      description: "Requires fundraising.approve. Amounts are decimal strings."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [year, currency, amount, alreadyRaised, applications], properties: { year: { type: integer }, currency: { type: string }, amount: { type: string }, alreadyRaised: { type: string }, applications: { type: integer } } } } } }
+      responses:
+        "200": { description: Saved }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /funding/limits:
+    put:
+      summary: "Set each person's daily limits and working hours for applications"
+      description: "Requires fundraising.approve."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [applications, reviews, selfTasks, fromHour, toHour], properties: { applications: { type: integer }, reviews: { type: integer }, selfTasks: { type: integer }, fromHour: { type: integer }, toHour: { type: integer } } } } } }
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /cron/fundraising:
+    get:
+      summary: "Daily reminders and the weekly search"
+      description: "Called by the scheduler with Authorization: Bearer CRON_SECRET. Refused without it."
+      security: []
+      responses:
+        "200": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /social/instagram:
+    get:
+      summary: "Address for signing in to Instagram"
+      description: "Requires integrations.manage."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: "Finish connecting the Instagram account"
+      description: "Requires integrations.manage."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [code, state], properties: { code: { type: string }, state: { type: string } } } } }
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      summary: "Disconnect the Instagram account"
+      description: "Requires integrations.manage."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /social/media/{token}:
+    get:
+      summary: "One approved picture, for Instagram to fetch"
+      description: "Public. The signed token expires after 15 minutes."
+      security: []
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: The picture }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /content/{id}/post:
+    post:
+      summary: "Post an approved item to Instagram"
+      description: "Requires marketing.approve."
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /funding/profile:
     put:
       summary: "Save the facts and proof the agents may use"

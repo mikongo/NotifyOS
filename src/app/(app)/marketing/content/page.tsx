@@ -2,6 +2,8 @@ import { contentApprovalStates, type ContentApprovalState } from "@services/cont
 import { listDocuments } from "@services/documents";
 import { listCampaigns, listContent } from "@services/marketing";
 import { hasPermission } from "@services/rbac";
+import { instagramChannel } from "@services/social";
+import { ActionButton } from "@/components/action-button";
 import { EmptyRow } from "@/components/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -28,7 +30,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       <h1 className="sr-only">Content calendar</h1>
       <WeekBoard items={items} week={week} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">A plan of what goes out when. Publishing happens on each channel, and you record it here.</p>
+        <p className="text-sm text-muted-foreground">A plan of what goes out when. Approved Instagram items can be posted from here. For other channels, publish there and record it here.</p>
         <div className="flex gap-2">
           <AskButton agentKey="content-creator" message="Suggest content ideas for this week.">Suggest ideas for this week</AskButton>
           {canWrite && <NewContent campaigns={campaigns.map((c) => ({ value: c.id, label: c.name }))} />}
@@ -49,6 +51,11 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
                   <ApprovalLine state={approvals[item.id]} />
                 </TableCell>
                 <TableCell>
+                  {hasPermission(user, "marketing.approve") && item.status === "SCHEDULED" && instagramChannel(item.channel) && approvals[item.id] && !approvals[item.id].waiting && (
+                    <div className="mb-1 flex justify-end">
+                      <ActionButton url={`/api/v1/content/${item.id}/post`} label="Post to Instagram" variant="default" confirm={`Post "${item.title}" to Instagram now? It will be public.`} />
+                    </div>
+                  )}
                   {canWrite && (
                     <div className="flex justify-end gap-2">
                       {item.status === "DRAFT" && !approvals[item.id]?.waiting && <SendForApproval item={item} documents={documents.filter((d) => d.currentVersion).map((d) => ({ id: d.id, title: d.title }))} />}
