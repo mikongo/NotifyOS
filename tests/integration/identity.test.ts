@@ -243,7 +243,7 @@ describe("database safety", () => {
 
   it("the seed is idempotent and grants the expected roles", async () => {
     const roles = await prisma.role.findMany({ include: { permissions: { include: { permission: true } } } });
-    expect(roles.length).toBe(10);
+    expect(roles.length).toBe(11);
     expect(roles.find((r) => r.name === "SUPER_ADMIN")?.permissions.map((p) => p.permission.key)).toEqual(["*"]);
     expect(roles.find((r) => r.name === "TEAM_MEMBER")?.permissions.length).toBeGreaterThan(0);
   });

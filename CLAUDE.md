@@ -37,3 +37,5 @@ Done: Phases 1-8 (see docs/architecture/backend.md). Existing, tested: accountin
 - Email goes only through email.ts. Without SMTP nothing is sent and the link is shown to the admin instead. Notification emails are claimed before sending, so they go at most once.
 - Uploaded files go through file-storage.ts (private S3-compatible bucket) when storage is set up, else into DocumentBlob.content.
 - Merging CRM records archives the duplicate, never deletes it. Merging an organisation with invoices also needs finance.write.
+- Fundraising agents never choose, approve or submit: pursuing, approving one exact version (owner only) and recording a submission are people's actions in fundraising.ts. A new draft ends the approval.
+- The Supervisor board (team-board.ts) shows only counts from saved records. "Pause all" is enforced in agent-runner.ts and the marketing MCP, not just on screen.

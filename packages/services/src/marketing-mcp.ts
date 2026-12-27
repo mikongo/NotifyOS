@@ -4,7 +4,8 @@ import { z, ZodError } from "zod";
 import { audit } from "./audit";
 import { CONTENT_PUBLISH, copyOf } from "./content-approval";
 import { documentAccessFilter, uploadDocument } from "./documents";
-import { AppError, badRequest, forbidden, notFound } from "./errors";
+import { AppError, badRequest, forbidden, notFound, conflict } from "./errors";
+import { teamPaused } from "./team-board";
 import { channelOf } from "./lead-channel";
 import { MARKETING_AGENT_KEYS } from "./marketing-agent-keys";
 import { createContent, requestContentApproval, updateContent } from "./marketing";
@@ -174,6 +175,12 @@ async function reply(run: () => Promise<unknown>) {
   }
 }
 
+/** "Pause all" on the Agents page stops the external team from saving too. */
+async function unlessPaused<T>(db: PrismaClient, run: () => Promise<T>) {
+  if (await teamPaused(db, "marketing")) throw conflict("The marketing agents are paused in Notify OS");
+  return run();
+}
+
 export function marketingMcpServer(db: PrismaClient, user: AuthUser) {
   const server = new McpServer({ name: "notify-os-marketing", version: "1.0.0" });
 
@@ -189,17 +196,17 @@ export function marketingMcpServer(db: PrismaClient, user: AuthUser) {
       agent, campaignId: id, kind: z.enum(["research", "plan", "design", "report"]), title: z.string().trim().min(1).max(200),
       filename: z.string().trim().min(1).max(200), text: z.string().optional(), base64: z.string().optional(),
     }),
-  }, (input) => reply(() => saveAgentDocument(db, user, input)));
+  }, (input) => reply(() => unlessPaused(db, () => saveAgentDocument(db, user, input))));
 
   server.registerTool("save_draft_content", {
     description: "Add a Draft to the Content calendar, or change one of your own drafts by passing contentId. The post's text is not stored here: send it with request_content_approval.",
     inputSchema: z.object({ agent, campaignId: id, contentId: id.optional(), title: z.string().trim().min(1).max(200), channel: z.string().trim().max(80).optional(), publishDate: day.optional() }),
-  }, (input) => reply(() => saveDraftContent(db, user, input)));
+  }, (input) => reply(() => unlessPaused(db, () => saveDraftContent(db, user, input))));
 
   server.registerTool("request_content_approval", {
     description: "Ask a person to approve one of your drafts. It needs a channel and a publish date. `files` names large files a person must upload and post by hand.",
     inputSchema: z.object({ agent, campaignId: id, contentId: id, text: z.string().trim().min(1).max(20000), documentIds: z.array(id).max(10).optional(), files: z.array(z.string().trim().min(1).max(200)).max(20).optional() }),
-  }, (input) => reply(() => requestAgentApproval(db, user, input)));
+  }, (input) => reply(() => unlessPaused(db, () => requestAgentApproval(db, user, input))));
 
   server.registerTool("approval_status", { description: "The decision and note on approvals you asked for. A note starting \"Changes requested:\" means edit and ask again.", inputSchema: z.object({ contentId: id.optional() }) },
     ({ contentId }) => reply(() => approvalStatus(db, user, contentId)));

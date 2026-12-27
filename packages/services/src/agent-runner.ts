@@ -11,6 +11,7 @@ import { AppError, conflict, forbidden, notConfigured, notFound } from "./errors
 import { pageContextLine } from "./feature-guide";
 import { loadSessionUser } from "./identity";
 import { notify } from "./notifications";
+import { teamPaused } from "./team-board";
 import { costOf, functionCalls, OPENAI_MISSING, openAiConfigured, openAiResponses, outputText, type FunctionTool, type ResponseItem, type ResponsesClient } from "./openai";
 import { authoriseAgentAction, hasPermission, type AuthUser, type AutonomyLevel } from "./rbac";
 
@@ -124,6 +125,8 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   if (!agent) throw notFound("That agent does not exist");
   if (!canUseAgent(user, agent.key)) throw forbidden(`The ${agent.name} agent belongs to another department`);
   if (!agent.enabled) throw conflict(`The ${agent.name} agent is turned off`);
+  const team = agentDefinition(agent.key)?.team;
+  if (team && await teamPaused(db, team)) throw conflict(`The ${team} agents are paused. Resume them on their page`);
   const claude = isClaudeModel(agent.model);
   if (!client && !(claude ? claudeConfigured() : openAiConfigured())) throw notConfigured(claude ? CLAUDE_MISSING : OPENAI_MISSING);
   const send = client ?? (claude ? claudeMessages() : openAiResponses());

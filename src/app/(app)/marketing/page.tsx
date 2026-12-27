@@ -10,7 +10,7 @@ import { PeriodSwitch } from "@/components/landing/period-switch";
 import { RingChart } from "@/components/landing/ring-chart";
 import { ViewsChart } from "./_components/charts";
 import { Greeting } from "./_components/greeting";
-import { AskButton } from "./_components/sekani-ask";
+import { AskButton } from "@/components/agents/ask-button";
 import { getSocialMetrics, type Format, type Metric, type SocialMetrics } from "./_data/connections";
 import { getLeadSummary } from "./_data/leads";
 import { CHANNEL_LABELS, parseDays, PERIODS, ranges } from "./_data/summary";

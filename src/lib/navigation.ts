@@ -1,6 +1,6 @@
 import {
   Activity, BadgeCheck, Bot, Briefcase, Building2, ClipboardList, FileText, FolderKanban, Handshake, KeyRound, LayoutDashboard, Megaphone, Palette,
-  Plug, ScrollText, Settings, UsersRound, Wallet, Workflow, type LucideIcon,
+  Plug, ScrollText, Settings, Trophy, UsersRound, Wallet, Workflow, type LucideIcon,
 } from "lucide-react";
 import { hasPermission, type AuthUser } from "@services/rbac";
 import type { Permission } from "@services/permissions";
@@ -42,6 +42,8 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Deliver client work and see whether it is profitable.", planned: [] },
   { key: "marketing", label: "Marketing", href: "/marketing", icon: Megaphone, group: "Business", permission: "marketing.read", phase: 5, built: true,
     description: "Plan and track campaigns.", planned: [] },
+  { key: "fundraising", label: "Fundraising & Events", href: "/fundraising", icon: Trophy, group: "Business", permission: "fundraising.read", phase: 8, built: true,
+    description: "Grants, competitions, events and calls, from first sight to result.", planned: [] },
   { key: "partnerships", label: "Partnerships", href: "/partnerships", icon: Handshake, group: "Business", permission: "partnerships.read", phase: 5, built: true,
     description: "Manage partners and follow-ups.", planned: [] },
 
@@ -74,7 +76,7 @@ export function visibleNavKeys(user: AuthUser): string[] {
 }
 
 /** Where someone starts, their own department before the shared pages. */
-const LANDING_ORDER = ["dashboard", "finance", "marketing", "projects", "people", "sales", "crm", "partnerships", "documents", "tasks", "ai", "approvals"];
+const LANDING_ORDER = ["dashboard", "finance", "marketing", "projects", "people", "sales", "crm", "partnerships", "fundraising", "documents", "tasks", "ai", "approvals"];
 
 export function landingPath(user: AuthUser): string | null {
   const keys = visibleNavKeys(user);

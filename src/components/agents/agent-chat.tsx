@@ -197,7 +197,7 @@ export function AgentChat({ initialAgent = "guide", contacts = false, headerEnd,
 
         {picking ? list : (
         <>
-        {off && <div className="p-3 pb-0"><Alert>{onClaude ? "ANTHROPIC_API_KEY is not set, so your marketing agents are off. Add it in Admin → Integrations." : "OPENAI_API_KEY is not set, so Sekani is off. Add it on the server to turn it on."}</Alert></div>}
+        {off && <div className="p-3 pb-0"><Alert>{onClaude ? "ANTHROPIC_API_KEY is not set, so these agents are off. Add it in Admin → Integrations." : "OPENAI_API_KEY is not set, so Sekani is off. Add it on the server to turn it on."}</Alert></div>}
 
         <div className="chat-wall min-h-32 flex-1 space-y-2 overflow-y-auto p-3 sm:px-5" aria-live="polite" data-testid="agent-turns">
           {turns.length === 0 && !busy && (intro ? <div className="mr-8"><div className={cn(bubble, "rounded-tl-sm bg-(--chat-in)")}>{intro}</div></div> : <SekaniCheckIn onSuggest={(text) => void send(undefined, text)} disabled={busy || !ready} />)}

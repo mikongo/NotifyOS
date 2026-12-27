@@ -176,46 +176,47 @@ enum OppStage {
 }
 
 model User {
-  id                 String             @id @default(uuid()) @db.Uuid
-  email              String             @unique
+  fundingOwned       FundingOpportunity[] @relation("FundingOwner")
+  id                 String               @id @default(uuid()) @db.Uuid
+  email              String               @unique
   name               String?
   passwordHash       String? // Argon2id
-  status             UserStatus         @default(INVITED)
+  status             UserStatus           @default(INVITED)
   mfaSecret          String? // AES-256-GCM encrypted with ENCRYPTION_KEY
   mfaEnabledAt       DateTime?
-  sessionVersion     Int                @default(0) // bump to invalidate every session of this user
+  sessionVersion     Int                  @default(0) // bump to invalidate every session of this user
   lastLoginAt        DateTime?
-  emailNotifications Boolean            @default(true)
+  emailNotifications Boolean              @default(true)
   /// Departments (role names) this person leads; they are told when a task in one is completed.
-  leadsDepartments   String[]           @default([])
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @default(now()) @updatedAt
+  leadsDepartments   String[]             @default([])
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @default(now()) @updatedAt
   roles              UserRole[]
   auditLogs          AuditLog[]
-  invitations        Invitation[]       @relation("InvitationUser")
-  sentInvitations    Invitation[]       @relation("InvitationSender")
+  invitations        Invitation[]         @relation("InvitationUser")
+  sentInvitations    Invitation[]         @relation("InvitationSender")
   notifications      Notification[]
-  ownedOrganisations Organisation[]     @relation("OrganisationOwner")
-  ownedLeads         Lead[]             @relation("LeadOwner")
-  ownedOpportunities Opportunity[]      @relation("OpportunityOwner")
+  ownedOrganisations Organisation[]       @relation("OrganisationOwner")
+  ownedLeads         Lead[]               @relation("LeadOwner")
+  ownedOpportunities Opportunity[]        @relation("OpportunityOwner")
   activities         Activity[]
-  approvalsRequested ApprovalRequest[]  @relation("ApprovalRequester")
-  approvalsDecided   ApprovalRequest[]  @relation("ApprovalDecider")
+  approvalsRequested ApprovalRequest[]    @relation("ApprovalRequester")
+  approvalsDecided   ApprovalRequest[]    @relation("ApprovalDecider")
   salesTargets       SalesTarget[]
   proposals          Proposal[]
   quotations         Quotation[]
   invoicesCreated    Invoice[]
   ownedProjects      Project[]
-  journalsCreated    JournalEntry[]     @relation("JournalCreator")
-  journalsPosted     JournalEntry[]     @relation("JournalPoster")
+  journalsCreated    JournalEntry[]       @relation("JournalCreator")
+  journalsPosted     JournalEntry[]       @relation("JournalPoster")
   periodsLocked      AccountingPeriod[]
   paymentsRecorded   Payment[]
   expensesRecorded   Expense[]
   exchangeRatesAdded ExchangeRate[]
   budgetsCreated     Budget[]
   bankMatches        BankMatch[]
-  assignedTasks      Task[]             @relation("TaskAssignee")
-  createdTasks       Task[]             @relation("TaskCreator")
+  assignedTasks      Task[]               @relation("TaskAssignee")
+  createdTasks       Task[]               @relation("TaskCreator")
   timeEntries        TimeEntry[]
   costRates          CostRate[]
   calendarEvents     CalendarEvent[]
@@ -231,8 +232,8 @@ model User {
   agentRuns          AgentRun[]
   agentMemories      AgentMemory[]
   checklistDone      ChecklistItem[]
-  dealPlaybooks      DealPlaybook[]     @relation("DealPlaybookStarter")
-  dealStages         DealStage[]        @relation("DealStageCompleter")
+  dealPlaybooks      DealPlaybook[]       @relation("DealPlaybookStarter")
+  dealStages         DealStage[]          @relation("DealStageCompleter")
   assetsIssued       AssetAssignment[]
   sessions           UserSession[]
 }
@@ -1154,6 +1155,98 @@ model ContentItem {
   owner       User?         @relation(fields: [ownerId], references: [id])
 
   @@index([publishDate])
+}
+
+enum FundingKind {
+  GRANT
+  INVESTMENT
+  COMPETITION
+  SPEAKING
+  RESEARCH
+  EVENT
+}
+
+enum FundingStatus {
+  NEW
+  PURSUING
+  PREPARING
+  IN_REVIEW
+  WAITING_APPROVAL
+  APPROVED
+  SUBMITTED
+  WON
+  NOT_SELECTED
+  PASSED
+}
+
+enum FundingEligibility {
+  ELIGIBLE
+  NOT_ELIGIBLE
+  UNCLEAR
+}
+
+enum FundingReadiness {
+  STRONG
+  POSSIBLE
+  NOT_YET
+}
+
+enum FundingVerdict {
+  READY
+  SMALL_CHANGES
+  NOT_READY
+}
+
+/// A grant, competition, event, speaking slot or call we may apply for.
+model FundingOpportunity {
+  id                String             @id @default(uuid()) @db.Uuid
+  name              String
+  kind              FundingKind
+  organiser         String
+  officialLink      String
+  region            String?
+  place             String?
+  deadline          DateTime?
+  deadlineCheckedOn DateTime?          @db.Date
+  benefits          String?
+  cost              String?
+  matches           String?
+  eligibility       FundingEligibility @default(UNCLEAR)
+  alignmentScore    Int?
+  readiness         FundingReadiness?
+  breakdown         String?
+  formula           String?
+  estimatedHours    Int?
+  hoursPerWeek      Int?
+  internalDeadline  DateTime?          @db.Date
+  startBy           DateTime?          @db.Date
+  status            FundingStatus      @default(NEW)
+  ownerId           String?            @db.Uuid
+  transferToId      String?            @db.Uuid
+  submissionProof   String?
+  submittedAt       DateTime?
+  resultNote        String?
+  createdById       String             @db.Uuid
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @default(now()) @updatedAt
+  owner             User?              @relation("FundingOwner", fields: [ownerId], references: [id])
+  drafts            FundingDraft[]
+
+  @@index([status, deadline])
+}
+
+/// Every version is kept; a review marks one version.
+model FundingDraft {
+  id            String             @id @default(uuid()) @db.Uuid
+  opportunityId String             @db.Uuid
+  version       Int
+  text          String
+  review        String?
+  verdict       FundingVerdict?
+  createdAt     DateTime           @default(now())
+  opportunity   FundingOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@unique([opportunityId, version])
 }
 
 model Partner {

@@ -121,12 +121,14 @@ describe("what an agent can reach", () => {
   it("shows and runs only the agents of the person's department", async () => {
     const keys = async (roles: string[]) => (await listAgents(prisma, await actorFor(`${roles[0]!.toLowerCase()}@agents.test`, roles))).map((agent) => agent.key).sort();
     const team = ["campaign-strategist", "content-creator", "creative-designer", "data-analyst", "market-researcher"];
+    const funding = ["application-writer", "applications-coordinator", "opportunity-analyst", "opportunity-scout", "winning-strategist"];
     expect(await keys(["MARKETING"])).toEqual([...team, "guide", "marketing"].sort());
     expect(await keys(["FINANCE"])).toEqual(["finance", "guide"]);
-    expect(await keys(["BUSINESS_DEVELOPMENT"])).toEqual(["crm", "guide", "partnerships", "sales"]);
+    expect(await keys(["BUSINESS_DEVELOPMENT"])).toEqual([...funding, "crm", "guide", "partnerships", "sales"].sort());
     expect(await keys(["PROJECT_MANAGER"])).toEqual(["guide", "operations", "project"]);
     expect(await keys(["HR"])).toEqual(["guide", "hr"]);
-    expect(await keys(["FOUNDER_DIRECTOR"])).toHaveLength(16);
+    expect(await keys(["FUNDRAISING"])).toEqual([...funding, "guide"].sort());
+    expect(await keys(["FOUNDER_DIRECTOR"])).toHaveLength(21);
     await expect(runAgent(prisma, sales, { agentKey: "finance", message: "Hi" }, scripted().client)).rejects.toMatchObject({ status: 403 });
     expect(await prisma.agentRun.count()).toBe(0);
   });
@@ -377,7 +379,7 @@ describe("registry and history", () => {
     expect(await prisma.auditLog.count({ where: { action: "agent.update", actorId: admin.id } })).toBe(1);
     expect((await listAgents(prisma, clerk)).every((agent) => agent.instructions === null)).toBe(true);
     expect((await listAgents(prisma, admin)).every((agent) => agent.instructions !== null)).toBe(true);
-    expect((await listAgents(prisma, admin)).length).toBe(16);
+    expect((await listAgents(prisma, admin)).length).toBe(21);
   });
 
   it("keeps edited agents when reference data is seeded again", async () => {

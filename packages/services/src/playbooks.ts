@@ -53,7 +53,8 @@ const IDENTITY_ROLES = ["SUPER_ADMIN", "FOUNDER_DIRECTOR"];
 
 export function canManagePlaybooks(user: AuthUser) {
   // The deposit and company check are controls, so the people they constrain cannot loosen them alone.
-  return hasPermission(user, "sales.write") && hasPermission(user, "approvals.decide");
+  // By role, not by approvals.decide: two department roles together can hold that without being a director.
+  return hasPermission(user, "sales.write") && user.roles.some((role) => role.name === "SUPER_ADMIN" || role.name === "FOUNDER_DIRECTOR");
 }
 function requireSales(user: AuthUser, permission: "sales.read" | "sales.write") {
   if (!hasPermission(user, permission)) throw forbidden();

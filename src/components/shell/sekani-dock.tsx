@@ -13,7 +13,7 @@ import { SekaniFrame, useSekaniDock } from "./sekani-frame";
 export function SekaniDock() {
   const pathname = usePathname();
   const dock = useSekaniDock("notify.sekani", false);
-  if (!dock.wide || /^\/(marketing|ai)(\/|$)/.test(pathname)) return null;
+  if (!dock.wide || /^\/(marketing|fundraising|ai)(\/|$)/.test(pathname)) return null;
   return (
     <SekaniFrame dock={dock} bare description="Briefings and actions, within your own permissions.">
       <AgentChat headerEnd={<Button variant="ghost" size="icon" aria-label="Minimise Sekani" onClick={() => dock.show(false)}><PanelRightClose className="size-4" /></Button>} />

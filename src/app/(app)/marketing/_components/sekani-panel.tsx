@@ -7,7 +7,7 @@ import { SekaniFrame, useSekaniDock } from "@/components/shell/sekani-frame";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_KEY, MARKETING_AGENTS } from "../_data/connections";
-import { ASK_EVENT, type AskDetail } from "./sekani-ask";
+import { ASK_EVENT, type AskDetail } from "@/components/agents/ask-button";
 
 /** "Agent" is the marketing team, which runs on Claude. "Assistant" is the OpenAI Sekani. */
 const MODES = {

@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDate, titleCase, toClient } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
-import { AskButton } from "../_components/sekani-ask";
+import { AskButton } from "@/components/agents/ask-button";
 import { SendForApproval } from "../_components/send-for-approval";
 import { WeekBoard } from "../_components/week-board";
 import { EditContent, NewContent } from "../marketing-forms";

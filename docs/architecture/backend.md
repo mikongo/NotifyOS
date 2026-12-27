@@ -415,6 +415,11 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 | POST | `/voice/speak` | `agents.use` | Text to speech. Returns audio/mpeg |
 | POST | `/voice/transcribe` | `agents.use` | Speech to text. The audio is passed to OpenAI and not stored |
 
+### Fundraising and events
+`fundraising.ts` holds the register of grants, competitions, events and calls. Five Claude agents (team "fundraising") read, analyse, plan, draft and review through typed tools, writing as the "Fundraising agents" user. Pursuing, approving and recording a submission belong to people. Approval (`funding.submit`) is for one draft version and only the owner can give it. Dates follow the training curriculum: internal deadline 2, 3 or 5 working days before by size, then whole weeks back from the owner's hours. `team-board.ts` feeds the Supervisor board for this team and marketing.
+
+Not built: agents starting on their own (no scheduler), Google Calendar (entries go to the Notify OS calendar), and filling in the organiser's form.
+
 ### Workflows
 
 | Method | Path | Access | What it does |

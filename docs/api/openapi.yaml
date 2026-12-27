@@ -1542,6 +1542,68 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Invalid" }
+  /agent-teams/{team}:
+    put:
+      summary: "Pause or resume a department's agents"
+      description: "Requires agents.use and the team's write permission."
+      parameters: [{ name: team, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "paused" } } } }
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /funding:
+    get:
+      summary: "List funding and event opportunities"
+      description: "Requires fundraising.read."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: "Add an opportunity"
+      description: "Requires fundraising.write."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "name, kind, organiser, officialLink, deadline" } } } }
+      responses:
+        "201": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /funding/profile:
+    put:
+      summary: "Save the facts and proof the agents may use"
+      description: "Requires fundraising.write."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "profile, evidence" } } } }
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /funding/{id}:
+    get:
+      summary: "One opportunity with its drafts"
+      description: "Requires fundraising.read."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /funding/{id}/actions:
+    post:
+      summary: "A person's decision on an opportunity"
+      description: "Requires fundraising.write."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "action: pursue, pass, transfer, answer_transfer, request_approval, submitted or result" } } } }
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
   /tasks:
     get:
       summary: "List tasks. Project tasks also need projects.read"

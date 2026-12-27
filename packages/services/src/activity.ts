@@ -5,7 +5,7 @@ import { notify } from "./notifications";
 import { isServiceAccount } from "./service-accounts";
 
 /** A department is the role its people hold. TEAM_MEMBER and the director roles are not departments. */
-export const DEPARTMENTS = ["BUSINESS_DEVELOPMENT", "FINANCE", "PROJECT_MANAGER", "MARKETING", "HR"] as const;
+export const DEPARTMENTS = ["BUSINESS_DEVELOPMENT", "FINANCE", "PROJECT_MANAGER", "MARKETING", "HR", "FUNDRAISING"] as const;
 const DIRECTOR_ROLES = ["SUPER_ADMIN", "FOUNDER_DIRECTOR"];
 
 const MINUTE = 60_000;
