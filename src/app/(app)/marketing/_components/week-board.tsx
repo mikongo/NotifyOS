@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { formatDate, titleCase } from "@/lib/format";
 import { addDays, isoDay, weekStart } from "../_data/week";
 

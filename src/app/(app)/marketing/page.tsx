@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Eye, FileText, Heart, Target, UserPlus } from "lucide-react";
+import { Eye, FileText, Heart, Target, UserPlus } from "@/components/icons";
 import { hasPermission } from "@services/rbac";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Loader2, Mic, Play, Square, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUp, Loader2, Mic, Play, Square, Volume2, VolumeX, X } from "@/components/icons";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { SekaniMark } from "@/components/agents/sekani-mark";

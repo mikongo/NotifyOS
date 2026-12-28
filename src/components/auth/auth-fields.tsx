@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "@/components/icons";
 import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 

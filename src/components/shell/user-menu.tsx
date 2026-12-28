@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { ChevronsUpDown, Download, LogOut, Mail, Settings, ShieldCheck, UserRound } from "lucide-react";
+import { ChevronsUpDown, Download, LogOut, Mail, Settings, ShieldCheck, UserRound } from "@/components/icons";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,

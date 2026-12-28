@@ -1,4 +1,4 @@
-import { Banknote, Hourglass, Send, Trophy } from "lucide-react";
+import { Banknote, Hourglass, Send, Trophy } from "@/components/icons";
 import { fundingOverview } from "@services/fundraising";
 import { formatMoney } from "@services/money";
 import { hasPermission } from "@services/rbac";

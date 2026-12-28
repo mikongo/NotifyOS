@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelRightClose } from "lucide-react";
+import { PanelRightClose } from "@/components/icons";
 import { usePathname } from "next/navigation";
 import { AgentChat } from "@/components/agents/agent-chat";
 import { Button } from "@/components/ui/button";

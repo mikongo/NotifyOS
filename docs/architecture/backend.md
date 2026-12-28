@@ -445,3 +445,7 @@ Setup, once:
 The sign-in lasts about 60 days and the daily job renews it (needs `CRON_SECRET` on Vercel).
 
 Not built: TikTok, video and Reels. TikTok's content sharing guidelines rule out tools that only post to the company's own accounts, and documents hold at most 10 MB with no video types.
+
+## Icons
+
+Solar Icons Set by 480 Design, CC BY 4.0 (credit required; it is on the Component Library page). Components import from `@/components/icons`, which `scripts/generate-icons.mjs` writes: add an icon to its list and run it.

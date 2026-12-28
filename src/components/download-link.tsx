@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 /** A plain link, so the browser downloads the file itself. `label` names the record for screen readers. */

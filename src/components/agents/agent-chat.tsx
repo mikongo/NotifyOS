@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Camera, Check, CheckCheck, FileText, Image as ImageIcon, Loader2, MessagesSquare, Mic, Paperclip, SendHorizontal, Smile, Trash2, X } from "lucide-react";
+import { ArrowLeft, Camera, Check, CheckCheck, FileText, Image as ImageIcon, Loader2, MessagesSquare, Mic, Paperclip, SendHorizontal, Smile, Trash2, X } from "@/components/icons";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Alert } from "@/components/forms";

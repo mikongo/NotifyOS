@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, CalendarCheck, FileText, Lightbulb, PenLine, Search, Target, type LucideIcon } from "lucide-react";
+import { Bot, CalendarCheck, FileText, Lightbulb, PenLine, Search, Target, type Icon } from "@/components/icons";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 export type SupervisorAgent = { key: string; name: string; does: string; tasks: string[]; work: { title: string; note: string; href?: string }[] };
 
-const ICONS: LucideIcon[] = [Search, Target, PenLine, Lightbulb, CalendarCheck];
+const ICONS: Icon[] = [Search, Target, PenLine, Lightbulb, CalendarCheck];
 const COLOURS = [1, 2, 3, 4, 5].map((n) => `var(--agent-${n})`);
 const STATUS: Record<BoardStatus, { label: string; style: string }> = {
   working: { label: "Working", style: "bg-working text-working-foreground" },

@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelRightClose } from "lucide-react";
+import { PanelRightClose } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { AgentChat, type Draft, type RosterAgent } from "@/components/agents/agent-chat";
 import { ASK_EVENT, type AskDetail } from "@/components/agents/ask-button";
