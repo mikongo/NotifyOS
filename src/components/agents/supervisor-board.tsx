@@ -1,12 +1,12 @@
 "use client";
 
 import { Bot, CalendarCheck, FileText, Lightbulb, PenLine, Search, Target, type Icon } from "@/components/icons";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Board, BoardAgent, BoardStatus } from "@services/team-board";
 import { AskButton } from "@/components/agents/ask-button";
+import { ParticleGlobe } from "@/components/agents/particle-globe";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 
@@ -99,9 +99,7 @@ export function SupervisorBoard({ title, subtitle, team, board, agents, about, i
             <h2 className="text-lg font-semibold">Supervisor</h2>
             <span className="rounded-full bg-supervisor-live px-2.5 py-0.5 text-xs font-bold text-supervisor-live-foreground">{board.paused ? "Paused" : board.connected ? "Live" : "Offline"}</span>
           </div>
-          <div aria-hidden className="relative my-2 flex size-28 items-center justify-center rounded-full border-2 border-dotted border-supervisor-live">
-            <span className={cn("flex size-16 items-center justify-center rounded-full bg-supervisor-live text-supervisor-live-foreground", board.stats.working > 0 && "motion-safe:animate-pulse")}><Image src="/brand/lion-head.png" alt="" width={48} height={48} /></span>
-          </div>
+          <ParticleGlobe busy={board.stats.working > 0 && !board.paused} />
           <p className="text-sm font-semibold">{board.stats.working} of {agents.length} agents working</p>
           <dl className="grid w-full grid-cols-3 gap-2">
             <Stat label="Saved this week" value={board.stats.saved} />
