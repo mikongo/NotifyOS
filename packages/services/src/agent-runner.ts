@@ -14,6 +14,7 @@ import { notify } from "./notifications";
 import { teamPaused } from "./team-board";
 import { costOf, functionCalls, OPENAI_MISSING, openAiConfigured, openAiResponses, outputText, type FunctionTool, type ResponseItem, type ResponsesClient } from "./openai";
 import { authoriseAgentAction, hasPermission, type AuthUser, type AutonomyLevel } from "./rbac";
+import { requireDatabase } from "./readiness";
 
 const MAX_INPUT_CHARS = 4000;
 const MAX_RESULT_CHARS = 20000;
@@ -126,6 +127,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   if (!canUseAgent(user, agent.key)) throw forbidden(`The ${agent.name} agent belongs to another department`);
   if (!agent.enabled) throw conflict(`The ${agent.name} agent is turned off`);
   const team = agentDefinition(agent.key)?.team;
+  if (team === "fundraising") await requireDatabase(db, "fundraising");
   if (team && await teamPaused(db, team)) throw conflict(`The ${team} agents are paused. Resume them on their page`);
   const claude = isClaudeModel(agent.model);
   if (!client && !(claude ? claudeConfigured() : openAiConfigured())) throw notConfigured(claude ? CLAUDE_MISSING : OPENAI_MISSING);

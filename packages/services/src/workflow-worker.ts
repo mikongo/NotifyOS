@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { sendNotificationEmails } from "./email";
 import { notConfigured } from "./errors";
 import { refreshInstagramToken } from "./social";
+import { fundraisingDailyCheck, weeklySearch } from "./fundraising-planning";
 import { refreshConfig } from "./integration-config";
 import { applyRetention } from "./settings";
 import { dispatchQueued, emitWeeklyReports, executeRun, recordHeartbeat, runDailyScan } from "./workflows";
@@ -50,6 +51,8 @@ export async function startWorker(db: PrismaClient, options: { connection?: Conn
   const worker = new Worker(QUEUE, async (job) => {
     if (job.name === "daily-scan") {
       await refreshInstagramToken(db).catch((error: Error) => log(`The Instagram sign-in could not be renewed: ${error.name}`));
+      await fundraisingDailyCheck(db);
+      await weeklySearch(db).catch((error: Error) => log(`The weekly search failed: ${error.name}`));
       return runDailyScan(db);
     }
     if (job.name === "weekly-report") return emitWeeklyReports(db);

@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { audit, type Db } from "./audit";
 import { AppError, conflict, notFound } from "./errors";
 import { loadSessionUser } from "./identity";
-import { MARKETING_AGENTS_EMAIL } from "./service-accounts";
+import { FUNDRAISING_AGENTS_EMAIL, MARKETING_AGENTS_EMAIL } from "./service-accounts";
 import { hasPermission, type AuthUser } from "./rbac";
 
 /**
@@ -25,32 +25,42 @@ async function storedKey(db: PrismaClient): Promise<StoredKey | null> {
   return row ? (JSON.parse(row.value) as StoredKey) : null;
 }
 
-const agentsUser = (db: PrismaClient) => db.user.findUnique({ where: { email: MARKETING_AGENTS_EMAIL }, select: { id: true, status: true, sessionVersion: true } });
+const SERVICE = {
+  marketing: { email: MARKETING_AGENTS_EMAIL, name: "Marketing agents", role: "MARKETING" },
+  fundraising: { email: FUNDRAISING_AGENTS_EMAIL, name: "Fundraising agents", role: "FUNDRAISING" },
+} as const;
+type Service = keyof typeof SERVICE;
+
+const agentsUser = (db: PrismaClient, service: Service = "marketing") => db.user.findUnique({ where: { email: SERVICE[service].email }, select: { id: true, status: true, sessionVersion: true } });
 
 export async function marketingAgentsStatus(db: PrismaClient) {
   const [key, user, folderUrl] = await Promise.all([storedKey(db), agentsUser(db), marketingFolderUrl(db)]);
   return { on: !!key, createdAt: key?.createdAt ?? null, lastUsedAt: key?.lastUsedAt ?? null, suspended: user?.status === "SUSPENDED", folderUrl };
 }
 
-async function ensureAgentsUser(db: Db) {
-  const role = await db.role.findUnique({ where: { name: "MARKETING" }, select: { id: true } });
-  if (!role) throw conflict("The MARKETING role does not exist yet. Run the database seed first.");
+async function ensureAgentsUser(db: Db, service: Service = "marketing") {
+  const { email, name, role: roleName } = SERVICE[service];
+  const role = await db.role.findUnique({ where: { name: roleName }, select: { id: true } });
+  if (!role) throw conflict(`The ${roleName} role does not exist yet. Run the database seed first.`);
   await db.user.upsert({
-    where: { email: MARKETING_AGENTS_EMAIL },
+    where: { email },
     update: {},
     // No password, and no email is ever sent to it.
-    create: { email: MARKETING_AGENTS_EMAIL, name: "Marketing agents", status: "ACTIVE", emailNotifications: false, roles: { create: { roleId: role.id } } },
+    create: { email, name, status: "ACTIVE", emailNotifications: false, roles: { create: { roleId: role.id } } },
   });
 }
 
-/** The user the team's work is saved as, for agents running inside Notify OS. Suspending it stops them. */
-export async function actingAgentsUser(db: PrismaClient) {
-  await ensureAgentsUser(db);
-  const row = await agentsUser(db);
+/** The user a team's work is saved as, for agents running inside Notify OS. Suspending it stops them. */
+async function acting(db: PrismaClient, service: Service) {
+  await ensureAgentsUser(db, service);
+  const row = await agentsUser(db, service);
   const user = row && (await loadSessionUser(db, row.id, row.sessionVersion));
-  if (!user) throw conflict("The Marketing agents user is suspended, so the agents cannot save anything");
+  if (!user) throw conflict(`The ${SERVICE[service].name} user is suspended, so the agents cannot save anything`);
   return user;
 }
+
+export const actingAgentsUser = (db: PrismaClient) => acting(db, "marketing");
+export const actingFundraisingUser = (db: PrismaClient) => acting(db, "fundraising");
 
 /** Makes the first key, or replaces the current one, which stops working at once. The key is returned only here. */
 export async function makeMarketingKey(db: PrismaClient, actor: AuthUser) {

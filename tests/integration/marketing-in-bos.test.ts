@@ -77,11 +77,11 @@ describe("the marketing team inside Notify OS", () => {
     expect(await prisma.contentItem.count({ where: { title: "Sneaky" } })).toBe(0);
   });
 
-  it("adds the five agents to a database that did not have them, on Claude", async () => {
+  it("adds both teams of agents to a database that did not have them, on Claude", async () => {
     const admin = await actorFor("admin@example.test", ["SUPER_ADMIN"]);
     await prisma.agent.deleteMany();
     const agents = await listAgents(prisma, admin);
-    expect(agents.filter((agent) => agent.model === "claude-opus-5-6").map((agent) => agent.key).sort()).toEqual(["campaign-strategist", "content-creator", "creative-designer", "data-analyst", "market-researcher"]);
+    expect(agents.filter((agent) => agent.model === "claude-opus-5-6").map((agent) => agent.key).sort()).toEqual(["application-writer", "applications-coordinator", "campaign-strategist", "content-creator", "creative-designer", "data-analyst", "market-researcher", "opportunity-analyst", "opportunity-scout", "winning-strategist"]);
   });
 
   it("needs the Anthropic key, and says so", async () => {

@@ -15,8 +15,8 @@ export function TopBar({ visibleKeys }: { visibleKeys: string[] }) {
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         <GlobalSearch visibleKeys={visibleKeys} />
         <NotificationCentre />
-        {/* Marketing has its own Sekani panel, and the Sekani page is the chat already. */}
-        {visibleKeys.includes("ai") && !/^\/(marketing|ai)(\/|$)/.test(pathname) && <AiPanel />}
+        {/* Marketing and Fundraising have their own Sekani panel, and the Sekani page is the chat already. */}
+        {visibleKeys.includes("ai") && !/^\/(marketing|fundraising|ai)(\/|$)/.test(pathname) && <AiPanel />}
       </div>
     </header>
   );

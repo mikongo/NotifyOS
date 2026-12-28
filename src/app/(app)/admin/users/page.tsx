@@ -1,3 +1,4 @@
+import { DEPARTMENTS } from "@services/activity";
 import { listInvitations, listRoles, listUsers } from "@services/identity";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
@@ -15,6 +16,7 @@ export default async function UsersPage() {
       users={users.map((u) => ({ ...u, lastLoginAt: u.lastLoginAt?.toISOString() ?? null }))}
       roles={roles.map((r) => r.name)}
       pending={pending}
+      departments={[...DEPARTMENTS]}
     />
   );
 }

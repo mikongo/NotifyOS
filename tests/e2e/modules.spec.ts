@@ -286,6 +286,8 @@ test.describe.serial("people", () => {
     await dialog(page).getByLabel("KRA PIN").fill("A123456789Z");
     await dialog(page).getByLabel("Monthly salary in KES").fill("180000");
     await dialog(page).getByRole("button", { name: "Save" }).click();
+    // The dialog closes once the save has finished; reloading sooner can outrun it.
+    await expect(dialog(page)).toHaveCount(0);
     await expect(page.getByTestId("sensitive-values")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText("A123456789Z");
 
@@ -319,6 +321,38 @@ test.describe.serial("people", () => {
     expect(JSON.stringify(writes.data)).toContain("kraPin");
     expect(JSON.stringify(writes.data)).not.toContain("A123456789Z");
     expect(JSON.stringify(writes.data)).not.toContain("180000");
+  });
+
+  test("onboarding is tracked and an issued asset is returned", async ({ page }) => {
+    await login(page, HR);
+    await page.goto(employeeUrl);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await dialog(page).getByLabel("Start date").fill("2030-02-01");
+    await dialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(dialog(page)).toBeHidden();
+    await page.getByRole("button", { name: "Start onboarding" }).click();
+    await dialog(page).getByRole("button", { name: "Create checklist" }).click();
+    const list = page.getByTestId("checklist-ONBOARDING");
+    await expect(list).toContainText("0 of 12 done");
+    await list.getByRole("button", { name: "Done: Written contract signed" }).click();
+    await expect(list).toContainText("1 of 12 done");
+
+    await page.goto("/people/assets");
+    await page.getByRole("button", { name: "New asset" }).click();
+    await dialog(page).getByLabel("Asset tag").fill("NT-LAP-001");
+    await dialog(page).getByLabel("Name", { exact: true }).fill("Laptop");
+    await dialog(page).getByRole("button", { name: "Add asset" }).click();
+    const row = page.getByTestId("asset-NT-LAP-001");
+    await row.getByRole("button", { name: "Issue" }).click();
+    await dialog(page).getByLabel("Employee").selectOption({ index: 0 });
+    await dialog(page).getByRole("button", { name: "Issue" }).click();
+    await expect(row).toContainText("Issued");
+
+    await page.goto(employeeUrl);
+    const held = page.getByTestId("assets-held");
+    await expect(held).toContainText("NT-LAP-001");
+    await held.getByRole("button", { name: "Returned: NT-LAP-001" }).click();
+    await expect(held).toContainText("Nothing issued");
   });
 
   test("leave is requested and decided", async ({ page }) => {
@@ -485,4 +519,24 @@ test.describe.serial("documents", () => {
     await expect(pm.page.getByTestId("search-results")).toContainText("Nothing found");
     await pm.context.close();
   });
+});
+
+test("a director sees who signed in and out", async ({ browser }) => {
+  const person = await session(browser, MEMBER);
+  await person.page.getByRole("button", { name: "User menu" }).click();
+  await person.page.getByRole("menuitem", { name: /sign out/i }).click();
+  await expect(person.page).toHaveURL(/\/login/);
+  await person.context.close();
+
+  const { page, context } = await session(browser, ADMIN);
+  await page.goto("/activity");
+  await expect(page.getByRole("table", { name: "People" }).getByRole("row", { name: new RegExp(ADMIN) })).toContainText("Active");
+  const signIns = page.getByRole("table", { name: "Sign-ins" });
+  await expect(signIns.getByText("Still active").first()).toBeVisible();
+  await context.close();
+
+  const member = await session(browser, MEMBER);
+  await member.page.goto("/activity");
+  await expect(member.page).toHaveURL(/\/forbidden/);
+  await member.context.close();
 });

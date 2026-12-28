@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { touchSession } from "@services/activity";
 import { loadSessionUser, type SessionUser } from "@services/identity";
 import { hasPermission } from "@services/rbac";
 import type { Permission } from "@services/permissions";
@@ -10,7 +11,9 @@ import { db } from "./db";
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const session = await auth();
   if (!session?.user?.id) return null;
-  return loadSessionUser(db, session.user.id, session.sessionVersion);
+  const user = await loadSessionUser(db, session.user.id, session.sessionVersion);
+  if (user && session.sid) await touchSession(db, session.sid, user.id);
+  return user;
 });
 
 /** Page guard. Call this in every protected page; layouts are not re-run on client navigation. */

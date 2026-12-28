@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/client/api";
 
-type UserRow = { id: string; email: string; name: string | null; status: string; mfaEnabled: boolean; lastLoginAt: string | null; roles: string[] };
+type UserRow = { id: string; email: string; name: string | null; status: string; mfaEnabled: boolean; lastLoginAt: string | null; roles: string[]; leadsDepartments: string[] };
 type Pending = { id: string; email: string; purpose: string; expiresAt: string };
 
 function RoleChoices({ roles, selected }: { roles: string[]; selected?: string[] }) {
@@ -31,13 +31,14 @@ function statusVariant(status: string) {
   return status === "ACTIVE" ? "default" as const : status === "SUSPENDED" ? "destructive" as const : "outline" as const;
 }
 
-export function UsersAdmin({ currentUserId, users, roles, pending }: { currentUserId: string; users: UserRow[]; roles: string[]; pending: Pending[] }) {
+export function UsersAdmin({ currentUserId, users, roles, pending, departments }: { currentUserId: string; users: UserRow[]; roles: string[]; pending: Pending[]; departments: string[] }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   type Delivery = { email: string; link: string; emailed: boolean; reason?: string };
   const [link, setLink] = useState<{ email: string; url: string; emailed: boolean; reason?: string } | null>(null);
   const show = (result: Delivery) => setLink({ email: result.email, url: result.link, emailed: result.emailed, reason: result.reason });
   const [editing, setEditing] = useState<string | null>(null);
+  const [leading, setLeading] = useState<string | null>(null);
 
   async function run(action: () => Promise<void>) {
     setError(null);
@@ -70,6 +71,15 @@ export function UsersAdmin({ currentUserId, users, roles, pending }: { currentUs
     return run(async () => {
       await api(`/api/v1/users/${userId}/roles`, { method: "PUT", body: { roles: form.getAll("role") } });
       setEditing(null);
+    });
+  };
+
+  const saveLeads = (event: FormEvent<HTMLFormElement>, userId: string) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    return run(async () => {
+      await api(`/api/v1/users/${userId}/leads`, { method: "PUT", body: { departments: form.getAll("role") } });
+      setLeading(null);
     });
   };
 
@@ -110,7 +120,7 @@ export function UsersAdmin({ currentUserId, users, roles, pending }: { currentUs
             <ul className="divide-y text-sm">
               {pending.map((i) => (
                 <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span>{i.email} <span className="text-muted-foreground">expires {new Date(i.expiresAt).toLocaleDateString()}</span></span>
+                  <span>{i.email} <span className="text-muted-foreground">expires {new Date(i.expiresAt).toLocaleDateString("en-GB", { timeZone: "Africa/Nairobi" })}</span></span>
                   <Button variant="outline" size="sm" onClick={() => run(() => api(`/api/v1/invitations/${i.id}`, { method: "DELETE" }))}>Revoke</Button>
                 </li>
               ))}
@@ -137,6 +147,7 @@ export function UsersAdmin({ currentUserId, users, roles, pending }: { currentUs
                     {u.roles.map((role) => <Badge key={role} variant="outline">{role}</Badge>)}
                     {u.roles.length === 0 && <span className="text-xs text-muted-foreground">None</span>}
                   </div>
+                  {u.leadsDepartments.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Leads {u.leadsDepartments.join(", ")}</p>}
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1.5">
@@ -150,6 +161,19 @@ export function UsersAdmin({ currentUserId, users, roles, pending }: { currentUs
                         <form onSubmit={(e) => saveRoles(e, u.id)} className="space-y-4">
                           <RoleChoices roles={roles} selected={u.roles} />
                           <DialogFooter><Button type="submit">Save roles</Button></DialogFooter>
+                        </form>
+                      </DialogContent>
+                    </Dialog>
+                    <Dialog open={leading === u.id} onOpenChange={(open) => setLeading(open ? u.id : null)}>
+                      <DialogTrigger asChild><Button variant="outline" size="sm">Department lead</Button></DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Departments led by {u.email}</DialogTitle>
+                          <DialogDescription>A lead is told when someone in the department completes a task. It gives no extra access.</DialogDescription>
+                        </DialogHeader>
+                        <form onSubmit={(e) => saveLeads(e, u.id)} className="space-y-4">
+                          <RoleChoices roles={departments} selected={u.leadsDepartments} />
+                          <DialogFooter><Button type="submit">Save</Button></DialogFooter>
                         </form>
                       </DialogContent>
                     </Dialog>

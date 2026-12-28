@@ -11,7 +11,7 @@ import { decryptSecret, encryptSecret } from "./secrets";
  * encrypted at rest, need hr.sensitive, and each read is audited.
  */
 
-function requireHr(actor: AuthUser, permission: "hr.read" | "hr.write" | "hr.sensitive") {
+export function requireHr(actor: AuthUser, permission: "hr.read" | "hr.write" | "hr.sensitive") {
   if (!hasPermission(actor, permission)) throw forbidden();
 }
 

@@ -3,12 +3,12 @@ import { AGENT_DEFINITIONS, type Team } from "./agent-registry";
 import { audit } from "./audit";
 import { claudeConfigured, isClaudeModel } from "./claude";
 import { CONTENT_PUBLISH } from "./content-approval";
+import { listFunding, nairobiDay } from "./fundraising";
+import { FUNDING_SUBMIT } from "./fundraising-approval";
 import type { AuthUser } from "./rbac";
+import { databaseReady } from "./readiness";
 
 /** What the Supervisor board shows. Every number is counted from saved records; nothing is estimated or made up. */
-
-/** Midnight in Nairobi, as a UTC time. */
-const startOfNairobiDay = (now: Date) => { const local = new Date(now.getTime() + 3 * 3_600_000); return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - 3 * 3_600_000); };
 
 const pauseKey = (team: Team) => `agents.paused.${team}`;
 
@@ -32,6 +32,35 @@ type Waiting = Record<string, { queue: number; needsYou: number; note?: string }
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
+async function fundraisingWaiting(db: PrismaClient): Promise<{ waiting: Waiting; inFlight: number }> {
+  if (!await databaseReady(db, "fundraising")) return { waiting: {}, inFlight: 0 };
+  const [open, detail, asked] = await Promise.all([
+    listFunding(db, { openOnly: true }),
+    db.fundingOpportunity.findMany({
+      where: { status: { in: ["NEW", "PURSUING", "PREPARING", "IN_REVIEW"] } },
+      select: { status: true, breakdown: true, formula: true, drafts: { orderBy: { version: "desc" }, take: 1, select: { verdict: true } } },
+    }),
+    db.approvalRequest.count({ where: { action: FUNDING_SUBMIT, status: "PENDING" } }),
+  ]);
+  const count = (test: (o: (typeof detail)[number]) => boolean) => detail.filter(test).length;
+  const toBreakDown = count((o) => o.status === "NEW" && !o.breakdown);
+  const toDecide = count((o) => o.status === "NEW" && !!o.breakdown);
+  const toFormulate = count((o) => o.status !== "NEW" && !o.formula);
+  const toWrite = count((o) => o.status !== "NEW" && !!o.formula && (!o.drafts[0] || (!!o.drafts[0].verdict && o.drafts[0].verdict !== "READY")));
+  const toReview = count((o) => o.status === "PREPARING" && !!o.drafts[0] && !o.drafts[0].verdict);
+  const toSend = open.filter((o) => o.status === "APPROVED").length;
+  return {
+    inFlight: open.length,
+    waiting: {
+      "opportunity-scout": { queue: 0, needsYou: 0 },
+      "opportunity-analyst": { queue: toBreakDown, needsYou: toDecide, note: toDecide ? `${plural(toDecide, "opportunity", "opportunities")} waiting for your decision` : toBreakDown ? `${toBreakDown} to break down` : undefined },
+      "winning-strategist": { queue: toFormulate + toReview, needsYou: 0, note: toReview ? `${plural(toReview, "draft")} to review` : toFormulate ? `${plural(toFormulate, "formula")} to write` : undefined },
+      "application-writer": { queue: toWrite, needsYou: 0, note: toWrite ? `${plural(toWrite, "draft")} to write` : undefined },
+      "applications-coordinator": { queue: asked + toSend, needsYou: asked + toSend, note: asked ? `${plural(asked, "application")} waiting for approval` : toSend ? `${toSend} approved, ready for you to send` : undefined },
+    },
+  };
+}
+
 async function marketingWaiting(db: PrismaClient): Promise<{ waiting: Waiting; inFlight: number }> {
   const [pending, inFlight] = await Promise.all([
     db.approvalRequest.findMany({ where: { action: CONTENT_PUBLISH, status: "PENDING" }, select: { id: true } }),
@@ -50,7 +79,7 @@ async function marketingWaiting(db: PrismaClient): Promise<{ waiting: Waiting; i
 export async function teamBoard(db: PrismaClient, viewer: AuthUser, team: Team, now = new Date()): Promise<Board> {
   const definitions = AGENT_DEFINITIONS.filter((a) => a.team === team);
   const keys = definitions.map((a) => a.key);
-  const today = startOfNairobiDay(now);
+  const today = new Date(nairobiDay(now).getTime() - 3 * 3_600_000);
   const week = new Date(now.getTime() - 7 * 86_400_000);
   const [agents, running, done, saved, paused, own] = await Promise.all([
     db.agent.findMany({ where: { key: { in: keys } }, select: { key: true, enabled: true, model: true } }),
@@ -59,10 +88,10 @@ export async function teamBoard(db: PrismaClient, viewer: AuthUser, team: Team, 
     db.agentRun.findMany({ where: { status: "COMPLETED", startedAt: { gte: today }, agent: { key: { in: keys } } }, select: { agent: { select: { key: true } } } }),
     db.agentToolCall.count({ where: { status: "EXECUTED", level: { gte: 2 }, createdAt: { gte: week }, run: { agent: { key: { in: keys } } } } }),
     teamPaused(db, team),
-    marketingWaiting(db),
+    team === "fundraising" ? fundraisingWaiting(db) : marketingWaiting(db),
   ]);
   // Null where the team has nothing that can start on its own.
-  const autopilot = null;
+  const autopilot = team === "fundraising" ? Boolean((await db.companySetting.findUnique({ where: { key: "fundraising.autopilot" } }))?.value) : null;
   const connected = agents.every((a) => !isClaudeModel(a.model)) || claudeConfigured();
 
   const rows: BoardAgent[] = definitions.map(({ key, description }) => {

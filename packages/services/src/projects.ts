@@ -1,3 +1,4 @@
+import { announceTaskDone } from "./activity";
 import type { Prisma, PrismaClient, TaskPriority, TaskStatus } from "@prisma/client";
 import { audit } from "./audit";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
@@ -113,6 +114,7 @@ export async function createTask(db: PrismaClient, actor: AuthUser, input: TaskI
   return db.$transaction(async (tx) => {
     const created = await tx.task.create({ data: { ...input, createdById: actor.id, completedAt: input.status === "DONE" ? new Date() : null } });
     await audit(tx, { actorId: actor.id, action: "task.create", entity: "Task", entityId: created.id });
+    if (created.status === "DONE") await announceTaskDone(tx, actor, created);
     return created;
   });
 }
@@ -132,6 +134,7 @@ export async function updateTask(db: PrismaClient, actor: AuthUser, id: string, 
       data: { ...input, ...(input.status ? { completedAt: input.status === "DONE" ? task.completedAt ?? new Date() : null } : {}) },
     });
     await audit(tx, { actorId: actor.id, action: "task.update", entity: "Task", entityId: id, meta: { fields: Object.keys(input) } });
+    if (task.status !== "DONE" && updated.status === "DONE") await announceTaskDone(tx, actor, updated);
     return updated;
   });
 }

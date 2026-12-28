@@ -176,44 +176,47 @@ enum OppStage {
 }
 
 model User {
-  id                 String             @id @default(uuid()) @db.Uuid
-  email              String             @unique
+  fundingOwned       FundingOpportunity[] @relation("FundingOwner")
+  id                 String               @id @default(uuid()) @db.Uuid
+  email              String               @unique
   name               String?
   passwordHash       String? // Argon2id
-  status             UserStatus         @default(INVITED)
+  status             UserStatus           @default(INVITED)
   mfaSecret          String? // AES-256-GCM encrypted with ENCRYPTION_KEY
   mfaEnabledAt       DateTime?
-  sessionVersion     Int                @default(0) // bump to invalidate every session of this user
+  sessionVersion     Int                  @default(0) // bump to invalidate every session of this user
   lastLoginAt        DateTime?
-  emailNotifications Boolean            @default(true)
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @default(now()) @updatedAt
+  emailNotifications Boolean              @default(true)
+  /// Departments (role names) this person leads; they are told when a task in one is completed.
+  leadsDepartments   String[]             @default([]) @ignore
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @default(now()) @updatedAt
   roles              UserRole[]
   auditLogs          AuditLog[]
-  invitations        Invitation[]       @relation("InvitationUser")
-  sentInvitations    Invitation[]       @relation("InvitationSender")
+  invitations        Invitation[]         @relation("InvitationUser")
+  sentInvitations    Invitation[]         @relation("InvitationSender")
   notifications      Notification[]
-  ownedOrganisations Organisation[]     @relation("OrganisationOwner")
-  ownedLeads         Lead[]             @relation("LeadOwner")
-  ownedOpportunities Opportunity[]      @relation("OpportunityOwner")
+  ownedOrganisations Organisation[]       @relation("OrganisationOwner")
+  ownedLeads         Lead[]               @relation("LeadOwner")
+  ownedOpportunities Opportunity[]        @relation("OpportunityOwner")
   activities         Activity[]
-  approvalsRequested ApprovalRequest[]  @relation("ApprovalRequester")
-  approvalsDecided   ApprovalRequest[]  @relation("ApprovalDecider")
+  approvalsRequested ApprovalRequest[]    @relation("ApprovalRequester")
+  approvalsDecided   ApprovalRequest[]    @relation("ApprovalDecider")
   salesTargets       SalesTarget[]
   proposals          Proposal[]
   quotations         Quotation[]
   invoicesCreated    Invoice[]
   ownedProjects      Project[]
-  journalsCreated    JournalEntry[]     @relation("JournalCreator")
-  journalsPosted     JournalEntry[]     @relation("JournalPoster")
+  journalsCreated    JournalEntry[]       @relation("JournalCreator")
+  journalsPosted     JournalEntry[]       @relation("JournalPoster")
   periodsLocked      AccountingPeriod[]
   paymentsRecorded   Payment[]
   expensesRecorded   Expense[]
   exchangeRatesAdded ExchangeRate[]
   budgetsCreated     Budget[]
   bankMatches        BankMatch[]
-  assignedTasks      Task[]             @relation("TaskAssignee")
-  createdTasks       Task[]             @relation("TaskCreator")
+  assignedTasks      Task[]               @relation("TaskAssignee")
+  createdTasks       Task[]               @relation("TaskCreator")
   timeEntries        TimeEntry[]
   costRates          CostRate[]
   calendarEvents     CalendarEvent[]
@@ -228,6 +231,24 @@ model User {
   paymentRequests    PaymentRequest[]
   agentRuns          AgentRun[]
   agentMemories      AgentMemory[]
+  checklistDone      ChecklistItem[]
+  dealPlaybooks      DealPlaybook[]       @relation("DealPlaybookStarter")
+  dealStages         DealStage[]          @relation("DealStageCompleter")
+  assetsIssued       AssetAssignment[]
+  sessions           UserSession[]
+}
+
+/// One sign-in. endedAt is set only when the person signs out; a closed browser just stops updating lastSeenAt.
+model UserSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  startedAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  endedAt    DateTime?
+  user       User      @relation(fields: [userId], references: [id])
+
+  @@index([startedAt])
+  @@index([userId, startedAt])
 }
 
 model Invitation {
@@ -410,30 +431,31 @@ model Activity {
 }
 
 model Opportunity {
-  id                String       @id @default(uuid()) @db.Uuid
-  organisationId    String       @db.Uuid
-  contactId         String?      @db.Uuid
+  id                String        @id @default(uuid()) @db.Uuid
+  organisationId    String        @db.Uuid
+  contactId         String?       @db.Uuid
   title             String
-  stage             OppStage     @default(NEW)
-  value             Decimal      @db.Decimal(18, 2) // excluding tax
-  currency          String       @default("KES")
-  probability       Int          @default(10)
+  stage             OppStage      @default(NEW)
+  value             Decimal       @db.Decimal(18, 2) // excluding tax
+  currency          String        @default("KES")
+  probability       Int           @default(10)
   expectedCloseDate DateTime?
   lostReason        String?
   closedAt          DateTime?
-  ownerId           String?      @db.Uuid
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @default(now()) @updatedAt
-  organisation      Organisation @relation(fields: [organisationId], references: [id])
-  contact           Contact?     @relation(fields: [contactId], references: [id])
-  owner             User?        @relation("OpportunityOwner", fields: [ownerId], references: [id])
-  currencyRef       Currency     @relation(fields: [currency], references: [code])
+  ownerId           String?       @db.Uuid
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @default(now()) @updatedAt
+  organisation      Organisation  @relation(fields: [organisationId], references: [id])
+  contact           Contact?      @relation(fields: [contactId], references: [id])
+  owner             User?         @relation("OpportunityOwner", fields: [ownerId], references: [id])
+  currencyRef       Currency      @relation(fields: [currency], references: [code])
   activities        Activity[]
   proposals         Proposal[]
   quotations        Quotation[]
   project           Project?
   invoice           Invoice?
   convertedLead     Lead?
+  playbook          DealPlaybook?
 
   @@index([stage])
   @@index([organisationId])
@@ -1135,6 +1157,107 @@ model ContentItem {
   @@index([publishDate])
 }
 
+enum FundingKind {
+  GRANT
+  INVESTMENT
+  COMPETITION
+  SPEAKING
+  RESEARCH
+  EVENT
+}
+
+enum FundingStatus {
+  NEW
+  PURSUING
+  PREPARING
+  IN_REVIEW
+  WAITING_APPROVAL
+  APPROVED
+  SUBMITTED
+  WON
+  NOT_SELECTED
+  PASSED
+}
+
+enum FundingEligibility {
+  ELIGIBLE
+  NOT_ELIGIBLE
+  UNCLEAR
+}
+
+enum FundingReadiness {
+  STRONG
+  POSSIBLE
+  NOT_YET
+}
+
+enum FundingVerdict {
+  READY
+  SMALL_CHANGES
+  NOT_READY
+}
+
+/// A grant, competition, event, speaking slot or call we may apply for.
+model FundingOpportunity {
+  id                String             @id @default(uuid()) @db.Uuid
+  name              String
+  kind              FundingKind
+  organiser         String
+  officialLink      String
+  region            String?
+  place             String?
+  deadline          DateTime?
+  deadlineCheckedOn DateTime?          @db.Date
+  benefits          String?
+  cost              String?
+  matches           String?
+  eligibility       FundingEligibility @default(UNCLEAR)
+  alignmentScore    Int?
+  readiness         FundingReadiness?
+  breakdown         String?
+  formula           String?
+  estimatedHours    Int?
+  hoursPerWeek      Int?
+  internalDeadline  DateTime?          @db.Date
+  startBy           DateTime?          @db.Date
+  status            FundingStatus      @default(NEW)
+  ownerId           String?            @db.Uuid
+  transferToId      String?            @db.Uuid
+  submissionProof   String?
+  submittedAt       DateTime?
+  resultNote        String?
+  resultAt          DateTime?
+  currency          String?
+  amountSought      Decimal?           @db.Decimal(18, 2)
+  amountAwarded     Decimal?           @db.Decimal(18, 2)
+  // What only the owner can do (in person, signature, payment), and what the work is waiting on (such as an account).
+  doItMyself        String?
+  blockedBy         String?
+  reviewOn          DateTime?          @db.Date
+  createdById       String             @db.Uuid
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @default(now()) @updatedAt
+  owner             User?              @relation("FundingOwner", fields: [ownerId], references: [id])
+  drafts            FundingDraft[]
+
+  @@index([status, deadline])
+}
+
+/// Every version is kept; a review marks one version.
+model FundingDraft {
+  id            String             @id @default(uuid()) @db.Uuid
+  opportunityId String             @db.Uuid
+  version       Int
+  text          String
+  review        String?
+  verdict       FundingVerdict?
+  documentIds   String[]           @default([]) @db.Uuid
+  createdAt     DateTime           @default(now())
+  opportunity   FundingOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@unique([opportunityId, version])
+}
+
 model Partner {
   id             String             @id @default(uuid()) @db.Uuid
   name           String
@@ -1187,9 +1310,9 @@ model PartnerNote {
 }
 
 model Employee {
-  id             String         @id @default(uuid()) @db.Uuid
-  employeeNumber String         @unique
-  userId         String?        @unique @db.Uuid
+  id             String            @id @default(uuid()) @db.Uuid
+  employeeNumber String            @unique
+  userId         String?           @unique @db.Uuid
   fullName       String
   workEmail      String?
   phone          String?
@@ -1198,14 +1321,16 @@ model Employee {
   employmentType String?
   startDate      DateTime?
   endDate        DateTime?
-  status         EmployeeStatus @default(ACTIVE)
+  status         EmployeeStatus    @default(ACTIVE)
   // AES-256-GCM encrypted JSON: national ID, KRA PIN, statutory numbers, bank details, salary, emergency contact.
   sensitive      String?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @default(now()) @updatedAt
-  user           User?          @relation(fields: [userId], references: [id])
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @default(now()) @updatedAt
+  user           User?             @relation(fields: [userId], references: [id])
   leave          LeaveRequest[]
   documents      Document[]
+  checklist      ChecklistItem[]
+  assets         AssetAssignment[]
 
   @@index([status])
 }
@@ -1229,6 +1354,60 @@ model LeaveRequest {
   @@index([status])
 }
 
+enum ChecklistKind {
+  ONBOARDING
+  OFFBOARDING
+}
+
+model ChecklistItem {
+  id              String        @id @default(uuid()) @db.Uuid
+  employeeId      String        @db.Uuid
+  kind            ChecklistKind
+  title           String
+  // Who is expected to do it: HR, IT or the manager. A label, not a permission.
+  owner           String
+  dueDate         DateTime?
+  position        Int
+  // Cannot be ticked while the employee still holds company assets.
+  needsAssetsBack Boolean       @default(false)
+  doneAt          DateTime?
+  doneById        String?       @db.Uuid
+  createdAt       DateTime      @default(now())
+  employee        Employee      @relation(fields: [employeeId], references: [id])
+  doneBy          User?         @relation(fields: [doneById], references: [id])
+
+  @@unique([employeeId, kind, title])
+}
+
+model Asset {
+  id           String            @id @default(uuid()) @db.Uuid
+  tag          String            @unique
+  name         String
+  category     String?
+  serialNumber String?
+  notes        String?
+  retiredAt    DateTime?
+  createdAt    DateTime          @default(now())
+  assignments  AssetAssignment[]
+}
+
+// One row per time an asset is handed out. A partial unique index allows only one unreturned row per asset.
+model AssetAssignment {
+  id         String    @id @default(uuid()) @db.Uuid
+  assetId    String    @db.Uuid
+  employeeId String    @db.Uuid
+  issuedAt   DateTime  @default(now())
+  issuedById String    @db.Uuid
+  returnedAt DateTime?
+  note       String?
+  asset      Asset     @relation(fields: [assetId], references: [id])
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  issuedBy   User      @relation(fields: [issuedById], references: [id])
+
+  @@index([assetId])
+  @@index([employeeId])
+}
+
 model Document {
   id               String               @id @default(uuid()) @db.Uuid
   title            String
@@ -1241,6 +1420,8 @@ model Document {
   approvedForAi    Boolean              @default(false)
   approvedForAiAt  DateTime?
   approvedForAiBy  String?              @db.Uuid
+  // Identity papers and the like: can never be approved for AI.
+  confidential     Boolean              @default(false) @ignore
   currentVersionId String?              @unique @db.Uuid
   ownerId          String               @db.Uuid
   archivedAt       DateTime?
@@ -1252,6 +1433,7 @@ model Document {
   versions         DocumentVersion[]    @relation("DocumentVersions")
   currentVersion   DocumentVersion?     @relation("CurrentVersion", fields: [currentVersionId], references: [id])
   chunks           DocumentChunk[]
+  dealStages       DealStageFile[]
 
   @@index([archivedAt])
   @@index([employeeId])
@@ -1346,4 +1528,90 @@ model PaymentRequest {
   @@unique([provider, providerRef])
   @@index([invoiceId])
   @@index([status])
+}
+
+enum StageKind {
+  STANDARD
+  COMPANY_CHECK
+  DEPOSIT_PAID
+  FULLY_PAID
+}
+
+// A reusable customer life cycle. Deals copy it when they start, so editing it never changes work already under way.
+model Playbook {
+  id                String          @id @default(uuid()) @db.Uuid
+  name              String          @unique
+  description       String?
+  active            Boolean         @default(true)
+  depositPercent    Int             @default(100)
+  companyCheckAbove Decimal?        @db.Decimal(18, 2) // KES, before tax
+  searchFee         Decimal?        @db.Decimal(18, 2) // KES
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @default(now()) @updatedAt
+  stages            PlaybookStage[]
+  deals             DealPlaybook[]
+}
+
+model PlaybookStage {
+  id         String    @id @default(uuid()) @db.Uuid
+  playbookId String    @db.Uuid
+  position   Int
+  name       String
+  kind       StageKind @default(STANDARD)
+  fromClient String[]
+  weSend     String[]
+  doneWhen   String
+  needsFile  Boolean   @default(false)
+  playbook   Playbook  @relation(fields: [playbookId], references: [id], onDelete: Cascade)
+
+  @@index([playbookId])
+}
+
+model DealPlaybook {
+  id                String      @id @default(uuid()) @db.Uuid
+  opportunityId     String      @unique @db.Uuid
+  playbookId        String      @db.Uuid
+  name              String
+  depositPercent    Int
+  companyCheckAbove Decimal?    @db.Decimal(18, 2)
+  searchFee         Decimal?    @db.Decimal(18, 2)
+  startedById       String      @db.Uuid
+  startedAt         DateTime    @default(now())
+  opportunity       Opportunity @relation(fields: [opportunityId], references: [id])
+  playbook          Playbook    @relation(fields: [playbookId], references: [id])
+  startedBy         User        @relation("DealPlaybookStarter", fields: [startedById], references: [id])
+  stages            DealStage[]
+}
+
+model DealStage {
+  id             String          @id @default(uuid()) @db.Uuid
+  dealPlaybookId String          @db.Uuid
+  position       Int
+  name           String
+  kind           StageKind
+  fromClient     String[]
+  weSend         String[]
+  doneWhen       String
+  needsFile      Boolean
+  note           String?
+  // Company check only: the company's registration number and the reference of the search fee payment.
+  reference      String?
+  feeReference   String?
+  completedAt    DateTime?
+  completedById  String?         @db.Uuid
+  dealPlaybook   DealPlaybook    @relation(fields: [dealPlaybookId], references: [id], onDelete: Cascade)
+  completedBy    User?           @relation("DealStageCompleter", fields: [completedById], references: [id])
+  files          DealStageFile[]
+
+  @@index([dealPlaybookId])
+}
+
+model DealStageFile {
+  stageId    String    @db.Uuid
+  documentId String    @db.Uuid
+  createdAt  DateTime  @default(now())
+  stage      DealStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  document   Document  @relation(fields: [documentId], references: [id])
+
+  @@id([stageId, documentId])
 }

@@ -4,4 +4,6 @@
  */
 export const MARKETING_AGENTS_EMAIL = "marketing-agents@notify.invalid";
 
-export const isServiceAccount = (email: string) => email === MARKETING_AGENTS_EMAIL;
+export const FUNDRAISING_AGENTS_EMAIL = "fundraising-agents@notify.invalid";
+
+export const isServiceAccount = (email: string) => email === MARKETING_AGENTS_EMAIL || email === FUNDRAISING_AGENTS_EMAIL;

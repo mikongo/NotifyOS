@@ -39,7 +39,7 @@ describe("navigation", () => {
   it("each role starts in its own department", () => {
     const expected = {
       SUPER_ADMIN: "/dashboard", FOUNDER_DIRECTOR: "/dashboard", FINANCE: "/finance", MARKETING: "/marketing", MARKETING_LEAD: "/marketing",
-      PROJECT_MANAGER: "/projects", TEAM_MEMBER: "/projects", HR: "/people", BUSINESS_DEVELOPMENT: "/sales", AI_SERVICE: null,
+      PROJECT_MANAGER: "/projects", TEAM_MEMBER: "/projects", HR: "/people", BUSINESS_DEVELOPMENT: "/sales", FUNDRAISING: "/fundraising", AI_SERVICE: null,
     } as const;
     for (const [role, path] of Object.entries(expected)) expect(landingPath(userWith(role as keyof typeof ROLE_PERMISSIONS)), role).toBe(path);
   });

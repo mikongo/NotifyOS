@@ -415,6 +415,11 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 | POST | `/voice/speak` | `agents.use` | Text to speech. Returns audio/mpeg |
 | POST | `/voice/transcribe` | `agents.use` | Speech to text. The audio is passed to OpenAI and not stored |
 
+### Fundraising and events
+`fundraising.ts` holds the register of grants, competitions, events and calls. Five Claude agents (team "fundraising") read, analyse, plan, draft and review through typed tools, writing as the "Fundraising agents" user. Pursuing, approving and recording a submission belong to people. Approval (`funding.submit`) is for one draft version and only the owner can give it. Dates follow the training curriculum: internal deadline 2, 3 or 5 working days before by size, then whole weeks back from the owner's hours. `team-board.ts` feeds the Supervisor board for this team and marketing.
+
+Not built: agents starting on their own (no scheduler), Google Calendar (entries go to the Notify OS calendar), and filling in the organiser's form.
+
 ### Workflows
 
 | Method | Path | Access | What it does |
@@ -422,9 +427,13 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 | GET | `/workflows/runs` | `workflows.manage` | Workflow runs and whether the worker is alive |
 | POST | `/workflows/runs/{id}/retry` | `workflows.manage` | Send a failed run through the queue again. Audited |
 
+Fundraising targets are kept per year in `CompanySetting` (`fundraising.targets.<year>`). The overview adds up the
+amounts people record on applications (sought, and awarded when a result is recorded), one currency at a time. These are
+not accounting figures; money received is in the ledger.
+
 ## Posting to Instagram
 
-`social.ts`. A person with `marketing.approve` presses Post on an approved (Scheduled) Instagram item. Only the approved versions of JPEG attachments are used (1 to 10, not HR), Instagram fetches each through a signed address that lasts 15 minutes, and a claim row stops a second press posting twice. Agents have no posting tool.
+`social.ts`. A person with `marketing.approve` presses Post on an approved (Scheduled) Instagram item. Only the approved versions of JPEG attachments are used (1 to 10, not HR or confidential), Instagram fetches each through a signed address that lasts 15 minutes, and a claim row stops a second press posting twice. Agents have no posting tool.
 
 Setup, once:
 
@@ -433,7 +442,7 @@ Setup, once:
 3. Set the OAuth redirect address to `<AUTH_URL>/admin/integrations/instagram`.
 4. In Admin → Integrations save the Instagram app ID and secret, then press Connect account.
 
-The sign-in lasts about 60 days and posting renews it once it is within 30 days of ending; the worker also does so daily where one runs.
+The sign-in lasts about 60 days and the daily job renews it (needs `CRON_SECRET` on Vercel).
 
 Not built: TikTok, video and Reels. TikTok's content sharing guidelines rule out tools that only post to the company's own accounts, and documents hold at most 10 MB with no video types.
 

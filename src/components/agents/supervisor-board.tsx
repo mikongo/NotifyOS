@@ -24,7 +24,7 @@ const STATUS: Record<BoardStatus, { label: string; style: string }> = {
 const REFRESH_MS = 15_000;
 
 export function SupervisorBoard({ title, subtitle, team, board, agents, about, inFlightLabel, canAsk, canPause }: {
-  title: string; subtitle: string; team: "marketing"; board: Board; agents: SupervisorAgent[];
+  title: string; subtitle: string; team: "marketing" | "fundraising"; board: Board; agents: SupervisorAgent[];
   /** Added to a task so the agent knows what it is about. */
   about: string; inFlightLabel: string; canAsk: boolean; canPause: boolean;
 }) {

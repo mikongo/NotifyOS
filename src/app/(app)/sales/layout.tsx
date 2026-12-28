@@ -14,6 +14,7 @@ export default async function SalesLayout({ children }: { children: ReactNode })
           { href: "/sales/pipeline", label: "Pipeline", also: "^/sales/opportunities" },
           { href: "/sales/proposals", label: "Proposals" },
           { href: "/sales/quotations", label: "Quotations" },
+          { href: "/sales/playbooks", label: "Playbooks" },
           { href: "/sales/forecast", label: "Forecast & targets" },
         ]}
       />

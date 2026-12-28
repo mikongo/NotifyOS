@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z, ZodError, type ZodTypeAny } from "zod";
 import { AccountingError } from "@services/accounting";
 import { AppError, forbidden, unauthenticated } from "@services/errors";
@@ -7,6 +8,7 @@ import type { Permission } from "@services/permissions";
 import { refreshConfig } from "@services/integration-config";
 import { hitRateLimit } from "@services/rate-limit";
 import { hasPermission } from "@services/rbac";
+import { databaseUpdateNeeded } from "@services/readiness";
 import { db } from "./db";
 import { getCurrentUser } from "./session";
 
@@ -83,6 +85,8 @@ function errorResponse(error: unknown) {
     if (retry) headers["Retry-After"] = String(retry);
     return NextResponse.json({ error: { code: error.code, message: error.message, details: error.details } }, { status: error.status, headers });
   }
+  // A table or column that is not there yet: the feature is live but its migration has not been run.
+  if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2021" || error.code === "P2022")) return errorResponse(databaseUpdateNeeded());
   // Log only the type and message: a full Prisma error can include query parameters.
   console.error("Unhandled API error:", error instanceof Error ? `${error.name}: ${error.message}` : "unknown");
   return NextResponse.json({ error: { code: "internal_error", message: "Something went wrong" } }, { status: 500 });

@@ -10,13 +10,15 @@ import { badRequest } from "./errors";
 import { listTaxRates, createInvoice, listAccounts, listInvoices, recordPayment } from "./finance";
 import { listCampaigns, createContent } from "./marketing";
 import { approvalStatus, campaignResults, listCampaignDesigns, listLaunchedCampaigns, readPostDraft, requestAgentApproval, saveAgentDocument, saveDraftContent } from "./marketing-mcp";
-import { actingAgentsUser } from "./marketing-team";
+import { actingAgentsUser, actingFundraisingUser } from "./marketing-team";
 import { formatMoney } from "./money";
 import { addPartnerNote, listPartners } from "./partnerships";
 import type { Permission } from "./permissions";
 import { createTask, listProjects, listTasks, projectProfitability } from "./projects";
 import type { AuthUser, AutonomyLevel } from "./rbac";
 import { balanceSheet, endOfDay, profitAndLoss } from "./reports";
+import { getFunding, listFunding, fundingOverview, fundingProfile, setBlockers, requestFundingApproval, saveAnalysis, saveDraft, saveFormula, saveOpportunity, saveReview, setPlan } from "./fundraising";
+import { bookWorkTime } from "./fundraising-planning";
 import { listBoard, moveOpportunity, salesForecast } from "./sales";
 import * as S from "./schemas";
 import { sekaniCheckIn } from "./sekani";
@@ -176,6 +178,50 @@ export const AGENT_TOOLS: AgentTool[] = [
     schema: z.object({ campaignId: uuid, contentId: uuid, text: text(20000), documentIds: z.array(uuid).max(10).optional(), files: z.array(text(200)).max(20).optional() }).strict(),
     summarise: async () => "Send a post for approval.",
     run: async ({ db, agentKey }, args) => requestAgentApproval(db, await actingAgentsUser(db), { ...args, agent: agentKey! }) }),
+
+  // ---- Fundraising and events. Writes are made as the "Fundraising agents" user, so the owner can approve them ----
+  tool({ name: "funding_context", description: "The company facts and approved evidence applications may use, written by people.", level: 1, permission: "fundraising.read",
+    schema: none, run: ({ db }) => fundingProfile(db) }),
+  tool({ name: "funding_list", description: "Open opportunities with status, dates, scores and owner.", level: 1, permission: "fundraising.read",
+    schema: none, run: ({ db }) => listFunding(db, { openOnly: true }) }),
+  tool({ name: "funding_get", description: "One opportunity in full: breakdown, winning formula, drafts and reviews.", level: 1, permission: "fundraising.read",
+    schema: z.object({ opportunityId: uuid }).strict(), run: ({ db }, args) => getFunding(db, args.opportunityId) }),
+  tool({ name: "funding_summary", description: "This year at a glance: the target, what has been awarded so far, what is still in progress, submissions, results and what needs a person.", level: 1, permission: "fundraising.read",
+    schema: none, run: ({ db }) => fundingOverview(db) }),
+  tool({ name: "save_funding_opportunity", description: "Add an opportunity, or update the one with the same link or the same organiser and name.", level: 2, permission: "fundraising.write",
+    schema: z.object({ name: text(200), kind: z.enum(["GRANT", "INVESTMENT", "COMPETITION", "SPEAKING", "RESEARCH", "EVENT"]), organiser: text(200), officialLink: z.string().url().max(500), region: text(80).optional(), place: text(120).optional(),
+      deadline: z.string().max(40).optional().describe("ISO 8601 with offset, e.g. 2027-03-12T23:59:00+03:00"), deadlineCheckedOn: isoDate.optional(), benefits: text(2000).optional(), cost: text(500).optional(), matches: text(500).optional(), alignmentScore: z.number().int().min(0).max(100).optional(), amountSought: z.string().regex(/^\d{1,16}(\.\d{1,2})?$/).optional().describe("The most we could ask for or win, such as 500000"), currency: z.string().regex(/^[A-Z]{3}$/).optional().describe("Currency of amountSought, such as KES or USD") }).strict(),
+    summarise: async (_db, args) => `Save the opportunity "${args.name}".`,
+    run: async ({ db, agentKey }, args) => {
+      const deadline = args.deadline ? new Date(args.deadline) : undefined;
+      if (deadline && Number.isNaN(deadline.getTime())) throw badRequest("The deadline is not a real date");
+      return saveOpportunity(db, await actingFundraisingUser(db), { ...args, deadline, deadlineCheckedOn: toDate(args.deadlineCheckedOn) }, agentKey);
+    } }),
+  tool({ name: "save_funding_analysis", description: "Save the breakdown, eligibility and readiness of an opportunity.", level: 2, permission: "fundraising.write",
+    schema: z.object({ opportunityId: uuid, breakdown: text(20000), eligibility: z.enum(["ELIGIBLE", "NOT_ELIGIBLE", "UNCLEAR"]), readiness: z.enum(["STRONG", "POSSIBLE", "NOT_YET"]).optional(), alignmentScore: z.number().int().min(0).max(100).optional() }).strict(),
+    summarise: async () => "Save an opportunity breakdown.",
+    run: async ({ db, agentKey }, { opportunityId, ...args }) => saveAnalysis(db, await actingFundraisingUser(db), opportunityId, args, agentKey) }),
+  tool({ name: "save_winning_formula", description: "Save the winning formula for an opportunity a person chose to pursue.", level: 2, permission: "fundraising.write",
+    schema: z.object({ opportunityId: uuid, formula: text(20000) }).strict(), summarise: async () => "Save a winning formula.",
+    run: async ({ db, agentKey }, args) => saveFormula(db, await actingFundraisingUser(db), args.opportunityId, args.formula, agentKey) }),
+  tool({ name: "save_funding_draft", description: "Save a new version of the application. Earlier versions are kept, and any approval ends.", level: 2, permission: "fundraising.write",
+    schema: z.object({ opportunityId: uuid, text: text(20000), documentIds: z.array(uuid).max(20).optional().describe("Ids of the company documents you read and used") }).strict(), summarise: async () => "Save an application draft.",
+    run: async ({ db, user, agentKey }, args) => saveDraft(db, await actingFundraisingUser(db), args.opportunityId, args.text, agentKey, { reader: user, ids: args.documentIds ?? [] }) }),
+  tool({ name: "flag_funding_blocker", description: "Record that the work waits on something a person must do (such as creating an account), or what only the owner can do (in person, signature, payment).", level: 2, permission: "fundraising.write",
+    schema: z.object({ opportunityId: uuid, blockedBy: text(500).optional(), doItMyself: text(500).optional() }).strict(), summarise: async () => "Flag what a person must do.",
+    run: async ({ db, agentKey }, { opportunityId, ...args }) => setBlockers(db, await actingFundraisingUser(db), opportunityId, args, agentKey) }),
+  tool({ name: "book_work_time", description: "Book blocks of work in the owner's free time before the internal deadline, within their daily limits. Use only when the person asks.", level: 2, permission: "fundraising.write",
+    schema: z.object({ opportunityId: uuid }).strict(), summarise: async () => "Book work time on the owner's calendar.",
+    run: async ({ db, agentKey }, args) => bookWorkTime(db, await actingFundraisingUser(db), args.opportunityId, agentKey) }),
+  tool({ name: "save_funding_review", description: "Mark the newest draft against the criteria, with a verdict.", level: 2, permission: "fundraising.write",
+    schema: z.object({ opportunityId: uuid, version: z.number().int().min(1), review: text(20000), verdict: z.enum(["READY", "SMALL_CHANGES", "NOT_READY"]) }).strict(), summarise: async () => "Save a review.",
+    run: async ({ db, agentKey }, { opportunityId, ...args }) => saveReview(db, await actingFundraisingUser(db), opportunityId, args, agentKey) }),
+  tool({ name: "plan_funding_work", description: "Set the estimated hours, which sets the internal deadline, the latest start date and two shared calendar entries.", level: 2, permission: "fundraising.write",
+    schema: z.object({ opportunityId: uuid, estimatedHours: z.number().int().min(1).max(500), hoursPerWeek: z.number().int().min(1).max(60).optional() }).strict(), summarise: async () => "Schedule an application.",
+    run: async ({ db, agentKey }, { opportunityId, ...args }) => setPlan(db, await actingFundraisingUser(db), opportunityId, args, agentKey) }),
+  tool({ name: "request_funding_approval", description: "Ask the owner to approve the newest reviewed draft.", level: 2, permission: "fundraising.write",
+    schema: z.object({ opportunityId: uuid }).strict(), summarise: async () => "Ask the owner to approve an application.",
+    run: async ({ db, agentKey }, args) => requestFundingApproval(db, await actingFundraisingUser(db), args.opportunityId, agentKey) }),
 
   // ---- Level 3: financial, always through approval ---------------------------------------------------------------
   tool({ name: "create_draft_invoice", description: "Prepare a draft invoice. Needs approval by someone else, and is not issued by this.", level: 3, permission: "finance.write",

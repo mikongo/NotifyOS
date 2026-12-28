@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { audit } from "./audit";
 import { assertStillAsRequested, CONTENT_PUBLISH, copyOf } from "./content-approval";
+import { applyFundingDecision, FUNDING_SUBMIT } from "./fundraising-approval";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { postInvoiceIssue } from "./ledger";
 import { notify } from "./notifications";
@@ -51,6 +52,8 @@ const HANDLERS: Record<string, Handler> = {
       return executeApprovedCall(db, entityId);
     },
   },
+  // An application, approved by its owner for one exact version. Nothing is sent from here.
+  [FUNDING_SUBMIT]: { permission: "fundraising.approve", href: (id) => `/fundraising/${id}`, apply: applyFundingDecision },
   // A marketing post. Approving schedules it; nothing here posts anywhere, and a rejected item simply stays a draft.
   [CONTENT_PUBLISH]: {
     permission: "marketing.approve",
