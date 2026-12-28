@@ -7,24 +7,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDate, formatMoney, titleCase } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
-import { AgentBoard } from "../_components/agent-board";
-import { getCampaignAgentState } from "../_data/agent-state";
-import { currentCampaign } from "../_data/summary";
 import { NewCampaign } from "../marketing-forms";
 
 export default async function CampaignsPage() {
   const user = await requireUser("marketing.read");
   const campaigns = await listCampaigns(db);
-  const current = currentCampaign(campaigns);
-  const agentState = current ? await getCampaignAgentState(user, current.id) : null;
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-semibold">Campaigns</h1><p className="text-sm text-muted-foreground">Your agents work from left to right.</p></div>
+        <div><h1 className="text-2xl font-semibold">Campaigns</h1><p className="text-sm text-muted-foreground">The team working on them is on the <Link href="/marketing/agents" className="underline">Agents</Link> page.</p></div>
         {hasPermission(user, "marketing.write") && <NewCampaign />}
       </div>
-      <AgentBoard state={agentState} campaign={current && { name: current.name, detail: [current.goal, current.channel, [formatDate(current.startDate), formatDate(current.endDate)].filter(Boolean).join(" to ")].filter(Boolean).join(" · "), status: titleCase(current.status) }} />
-      <h2 className="mt-6 mb-3 text-base font-semibold">All campaigns</h2>
       <div className="overflow-x-auto rounded-lg border bg-card">
         <Table>
           <TableHeader><TableRow><TableHead>Campaign</TableHead><TableHead>Channel</TableHead><TableHead>Dates</TableHead><TableHead className="text-right">Budget</TableHead><TableHead>Leads</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>

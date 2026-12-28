@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, type FormEvent } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/icons";
 import { Alert } from "@/components/forms";
 import { FormDialog, FormFields } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";

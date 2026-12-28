@@ -78,6 +78,10 @@ export function integrationStatuses(): IntegrationStatus[] {
     entry("openai", "OpenAI", "Sekani, voice and smart document search", [{ name: "OPENAI_API_KEY", label: "API key" }]),
     entry("anthropic", "Anthropic (Claude)", "The five marketing agents in Sekani", [{ name: "ANTHROPIC_API_KEY", label: "API key" }],
       { note: "Make a key at platform.claude.com. It is billed per use, separately from a claude.ai plan; set a monthly spend limit there" }),
+    entry("instagram", "Instagram", "Posts approved content to your own Instagram business account", [
+      { name: "INSTAGRAM_APP_ID", label: "Instagram app ID" },
+      { name: "INSTAGRAM_APP_SECRET", label: "Instagram app secret" },
+    ], { note: "In your Meta app add <AUTH_URL>/admin/integrations/instagram as the OAuth redirect address, save the keys here, then press Connect" }),
     entry("vercel", "Vercel", "Lets the Deployments agent read builds, explain failures and ask to redeploy", [
       { name: "VERCEL_TOKEN", label: "Access token" },
       { name: "VERCEL_PROJECT_ID", label: "Project ID", placeholder: "prj_..." },

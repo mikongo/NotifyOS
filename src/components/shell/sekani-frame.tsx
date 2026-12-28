@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelRightClose } from "lucide-react";
+import { PanelRightClose } from "@/components/icons";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SekaniMark } from "@/components/agents/sekani-mark";
 import { Button } from "@/components/ui/button";

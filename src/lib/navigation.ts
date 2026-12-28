@@ -1,7 +1,4 @@
-import {
-  BadgeCheck, Bot, Briefcase, Building2, ClipboardList, FileText, FolderKanban, Handshake, KeyRound, LayoutDashboard, Megaphone, Palette,
-  Plug, ScrollText, Settings, UsersRound, Wallet, Workflow, type LucideIcon,
-} from "lucide-react";
+import { BadgeCheck, Bot, Briefcase, Building2, ClipboardList, FileText, FolderKanban, Handshake, KeyRound, LayoutDashboard, Megaphone, Palette, Plug, ScrollText, Settings, UsersRound, Wallet, Workflow, type Icon } from "@/components/icons";
 import { hasPermission, type AuthUser } from "@services/rbac";
 import type { Permission } from "@services/permissions";
 
@@ -9,7 +6,7 @@ export type NavItem = {
   key: string;
   label: string;
   href: string;
-  icon: LucideIcon;
+  icon: Icon;
   group: "Overview" | "Business" | "Organisation" | "System";
   /** The server checks this on the page and on every API route. Hiding the link is only a convenience. */
   permission: Permission | "authenticated";

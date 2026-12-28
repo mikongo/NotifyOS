@@ -4,6 +4,7 @@ import { assertStillAsRequested, CONTENT_PUBLISH, copyOf } from "./content-appro
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { postInvoiceIssue } from "./ledger";
 import { notify } from "./notifications";
+import { PERMISSIONS } from "./permissions";
 import { hasPermission, type AuthUser } from "./rbac";
 
 const DEFAULT_PAYMENT_TERMS_DAYS = 30;
@@ -65,10 +66,16 @@ const HANDLERS: Record<string, Handler> = {
 
 const holding = (permission: string): Prisma.UserWhereInput => ({ roles: { some: { role: { permissions: { some: { permission: { key: { in: ["*", permission] } } } } } } } });
 
-async function usersWhoCanDecide(tx: Prisma.TransactionClient, action: string) {
+/** The permission a request needs on top of approvals.decide. */
+function requiredFor(action: string, payload: Prisma.JsonValue) {
+  const permission = HANDLERS[action].permission;
+  return typeof permission === "function" ? permission({ payload }) : permission;
+}
+
+async function usersWhoCanDecide(tx: Prisma.TransactionClient, required: string) {
   const users = await tx.user.findMany({
-    // Only people who could actually decide a post are told about it, because the notice names it.
-    where: { status: "ACTIVE", AND: [holding("approvals.decide"), ...(action === CONTENT_PUBLISH ? [holding("marketing.approve")] : [])] },
+    // Only people who could actually decide it are told, because the notice says what it is about.
+    where: { status: "ACTIVE", AND: [holding("approvals.decide"), holding(required)] },
     select: { id: true },
   });
   return users.map((u) => u.id);
@@ -80,7 +87,7 @@ export async function requestApproval(tx: Prisma.TransactionClient, input: {
   if (!HANDLERS[input.action]) throw new Error(`No approval handler for ${input.action}`);
   try {
     const request = await tx.approvalRequest.create({ data: input });
-    for (const userId of await usersWhoCanDecide(tx, input.action)) {
+    for (const userId of await usersWhoCanDecide(tx, requiredFor(input.action, input.payload as Prisma.JsonValue))) {
       if (userId !== input.requestedBy) await notify(tx, { userId, title: "Approval needed", body: input.summary, href: HANDLERS[input.action].decideHref ?? "/approvals" });
     }
     return request;
@@ -123,9 +130,19 @@ export async function decideApproval(db: PrismaClient, actor: AuthUser, id: stri
   return { executionError: null };
 }
 
-/** Requests this person may be shown. A post's text is only for people who approve marketing content. */
+/**
+ * Requests this person may be shown: their own, and those their role covers. A request carries amounts, client names
+ * and draft text, so holding approvals.decide alone is not enough to read it.
+ */
 export function approvalsVisibleTo(viewer?: AuthUser): Prisma.ApprovalRequestWhereInput {
-  return viewer && hasPermission(viewer, "marketing.approve") ? {} : { action: { not: CONTENT_PUBLISH } };
+  if (!viewer) return { action: { not: CONTENT_PUBLISH } };
+  const held = PERMISSIONS.filter((permission) => hasPermission(viewer, permission));
+  const actions = Object.entries(HANDLERS).flatMap(([action, { permission }]) => (typeof permission === "string" && hasPermission(viewer, permission) ? [action] : []));
+  return { AND: [{ OR: [
+    { requestedBy: viewer.id },
+    { action: { in: actions } },
+    ...held.map((permission) => ({ action: "agent.action", payload: { path: ["permission"], equals: permission } })),
+  ] }] };
 }
 
 /** Without a viewer, posts are left out. */

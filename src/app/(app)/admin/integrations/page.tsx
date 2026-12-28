@@ -1,11 +1,13 @@
 import { refreshConfig } from "@services/integration-config";
 import { integrationStatuses } from "@services/integrations";
 import { marketingAgentsStatus } from "@services/marketing-team";
+import { instagramStatus } from "@services/social";
 import { PageHeader } from "@/components/forms";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
+import { InstagramConnect } from "./instagram-connect";
 import { IntegrationEditor, TestEmail } from "./integration-editor";
 import { MarketingAgentsCard } from "./marketing-agents-card";
 
@@ -14,6 +16,7 @@ export default async function IntegrationsPage() {
   // Always current here, so a change shows as soon as it is saved.
   await refreshConfig(db, true);
   const items = integrationStatuses();
+  const instagram = await instagramStatus(db);
   const base = (process.env.AUTH_URL ?? "").replace(/\/$/, "");
   return (
     <section>
@@ -48,6 +51,12 @@ export default async function IntegrationsPage() {
               {!item.editable && <p className="text-xs text-muted-foreground">Starts the system, so it can only be set in the server environment.</p>}
               {item.note && <p className="text-xs break-words text-muted-foreground">{item.note.replace("<AUTH_URL>", base || "<your address>")}</p>}
               {item.key === "email" && item.configured && <TestEmail />}
+              {item.key === "instagram" && (
+                <>
+                  <p className="text-sm">{instagram ? `Account: @${instagram.username}${instagram.expired ? " (sign-in has expired)" : ""}` : "No account connected yet."}</p>
+                  <InstagramConnect connected={!!instagram} ready={item.configured} />
+                </>
+              )}
             </CardContent>
           </Card>
         ))}

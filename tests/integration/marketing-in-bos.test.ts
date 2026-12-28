@@ -73,9 +73,8 @@ describe("the marketing team inside Notify OS", () => {
   it("gives someone without marketing rights no way to write through an agent", async () => {
     const { campaign } = await sentBack();
     const finance = await actorFor("finance@example.test", ["FINANCE"]);
-    await runAgent(prisma, finance, { agentKey: "content-creator", message: "Save a draft" }, scripted([["save_post_draft", { campaignId: campaign.id, title: "Sneaky" }]]));
+    await expect(runAgent(prisma, finance, { agentKey: "content-creator", message: "Save a draft" }, scripted([["save_post_draft", { campaignId: campaign.id, title: "Sneaky" }]]))).rejects.toMatchObject({ status: 403 });
     expect(await prisma.contentItem.count({ where: { title: "Sneaky" } })).toBe(0);
-    expect((await prisma.agentToolCall.findFirstOrThrow({ where: { tool: "save_post_draft" } })).status).toBe("DENIED");
   });
 
   it("adds the five agents to a database that did not have them, on Claude", async () => {
