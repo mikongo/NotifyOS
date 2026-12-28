@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/forms";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DatabaseNotice } from "@/components/database-notice";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -15,6 +16,7 @@ export default async function ActivityPage() {
   return (
     <section className="space-y-6">
       <PageHeader title="Team activity" description="Times are Nairobi time. Active means the BOS was open in the last five minutes; reload to update." />
+      <DatabaseNotice feature="activity" />
 
       <Card>
         <CardHeader><CardTitle>People</CardTitle></CardHeader>

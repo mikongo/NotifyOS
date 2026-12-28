@@ -3,6 +3,7 @@ import { audit } from "./audit";
 import { badRequest, conflict, notFound } from "./errors";
 import { requireHr } from "./people";
 import type { AuthUser } from "./rbac";
+import { databaseReady } from "./readiness";
 
 /** Onboarding and offboarding checklists, and the company assets people hold. HR data: every function checks hr.*. */
 
@@ -40,6 +41,7 @@ const isDuplicate = (error: unknown) => error instanceof Prisma.PrismaClientKnow
 
 export async function employeeChecklists(db: PrismaClient, actor: AuthUser, employeeId: string) {
   requireHr(actor, "hr.read");
+  if (!await databaseReady(db, "hr")) return { items: [], assets: [] };
   const [items, assets] = await Promise.all([
     db.checklistItem.findMany({
       where: { employeeId }, orderBy: [{ kind: "asc" }, { position: "asc" }],
@@ -123,6 +125,7 @@ export async function removeChecklistItem(db: PrismaClient, actor: AuthUser, id:
 /** Everyone with something left to do, the most overdue first. */
 export async function openChecklists(db: PrismaClient, actor: AuthUser, now = new Date()) {
   requireHr(actor, "hr.read");
+  if (!await databaseReady(db, "hr")) return [];
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const items = await db.checklistItem.findMany({
     where: { doneAt: null }, orderBy: { dueDate: { sort: "asc", nulls: "last" } },
@@ -145,6 +148,7 @@ export type AssetInput = { tag: string; name: string; category?: string | null; 
 
 export async function listAssets(db: PrismaClient, actor: AuthUser) {
   requireHr(actor, "hr.read");
+  if (!await databaseReady(db, "hr")) return [];
   const assets = await db.asset.findMany({
     orderBy: { tag: "asc" }, take: 500,
     include: { assignments: { where: { returnedAt: null }, select: { issuedAt: true, employee: { select: { id: true, fullName: true } } } } },

@@ -7,6 +7,7 @@ import { getOpportunity, salesReferenceData } from "@services/sales";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate, formatMoney, titleCase, toClient } from "@/lib/format";
+import { DatabaseNotice } from "@/components/database-notice";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { NewActivity } from "../../../crm/crm-forms";
@@ -65,6 +66,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
         </Card>
       )}
 
+      <DatabaseNotice feature="playbooks" />
       <LifeCycle
         opportunityId={deal.id}
         checklist={checklist}

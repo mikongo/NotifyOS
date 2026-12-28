@@ -1,0 +1,110 @@
+import { spawnSync } from "node:child_process";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { endSession, setLeadDepartments, startSession, teamActivity, touchSession } from "../../packages/services/src/activity";
+import { runAgent } from "../../packages/services/src/agent-runner";
+import { createOrganisation } from "../../packages/services/src/crm";
+import { addVersion, getDocument, listDocuments, setApprovedForAi, uploadDocument } from "../../packages/services/src/documents";
+import { fundingOverview, listFunding } from "../../packages/services/src/fundraising";
+import { fundraisingDailyCheck, weeklySearch } from "../../packages/services/src/fundraising-planning";
+import { employeeChecklists, listAssets, openChecklists } from "../../packages/services/src/hr-onboarding";
+import { listUsers, loadSessionUser } from "../../packages/services/src/identity";
+import { createEmployee } from "../../packages/services/src/people";
+import { dealChecklist, listPlaybooks } from "../../packages/services/src/playbooks";
+import { createTask, updateTask } from "../../packages/services/src/projects";
+import { databaseReady, forgetReadiness } from "../../packages/services/src/readiness";
+import { createOpportunity } from "../../packages/services/src/sales";
+import { teamBoard } from "../../packages/services/src/team-board";
+import { BEFORE_FEATURE_UPDATE, schemaUpTo } from "../../scripts/migrations-up-to";
+import { assertTestDatabase, makeUser, resetDatabase } from "../support/db";
+import { makePdf } from "../support/files";
+
+// The code goes live before its migrations are run, so everything that worked must keep working on the older database.
+const NAME = "notify_test_behind";
+const admin = new PrismaClient();
+const url = new URL(process.env.DATABASE_URL!);
+url.pathname = `/${NAME}`;
+const db = new PrismaClient({ datasourceUrl: url.toString() });
+
+const migrate = (schema: string) => {
+  const result = spawnSync(`npx prisma migrate deploy --schema "${schema}"`, { shell: true, encoding: "utf8", env: { ...process.env, DATABASE_URL: url.toString(), DIRECT_URL: url.toString() } });
+  if (result.status !== 0) throw new Error(result.stderr);
+};
+const file = () => ({ filename: "note.pdf", bytes: new Uint8Array(makePdf(["A note"])) });
+type Actor = NonNullable<Awaited<ReturnType<typeof loadSessionUser>>>;
+let boss: Actor, member: Actor;
+
+beforeAll(async () => {
+  assertTestDatabase();
+  await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${NAME}" WITH (FORCE)`);
+  await admin.$executeRawUnsafe(`CREATE DATABASE "${NAME}"`);
+  migrate(schemaUpTo(BEFORE_FEATURE_UPDATE));
+  forgetReadiness();
+  await resetDatabase(db);
+  const load = async (email: string, roles: string[]) => { const user = await makeUser(db, email, roles); return (await loadSessionUser(db, user.id, user.sessionVersion))!; };
+  boss = await load("boss@example.test", ["SUPER_ADMIN"]);
+  member = await load("member@example.test", ["PROJECT_MANAGER"]);
+}, 180_000);
+afterAll(async () => {
+  forgetReadiness();
+  await db.$disconnect();
+  await admin.$disconnect();
+});
+
+describe("before the database update", () => {
+  it("still signs people in and out, without recording it", async () => {
+    expect(await databaseReady(db, "activity")).toBe(false);
+    expect(await startSession(db, boss.id)).toBeUndefined();
+    await touchSession(db, boss.id, boss.id);
+    await endSession(db, boss.id);
+    expect(await teamActivity(db)).toMatchObject({ sessions: [], people: [{ active: false }, { active: false }] });
+    expect((await listUsers(db)).every((user) => user.leadsDepartments.length === 0)).toBe(true);
+  });
+
+  it("still completes tasks and tells directors", async () => {
+    const task = await createTask(db, member, { title: "Call the bank" });
+    await updateTask(db, member, task.id, { status: "DONE" });
+    expect(await db.notification.count({ where: { userId: boss.id, title: "Task completed" } })).toBe(1);
+  });
+
+  it("still stores, versions and approves documents, and refuses a confidential one", async () => {
+    const document = await uploadDocument(db, boss, { ...file(), title: "Profile" });
+    await addVersion(db, boss, document.id, file());
+    await setApprovedForAi(db, boss, document.id, true);
+    expect(await getDocument(db, boss, document.id)).toMatchObject({ title: "Profile", confidential: false, approvedForAi: true });
+    await expect(uploadDocument(db, boss, { ...file(), confidential: true })).rejects.toMatchObject({ code: "database_update_needed" });
+    expect(await listDocuments(db, boss)).toHaveLength(1);
+  });
+
+  it("opens every new screen empty and refuses to save", async () => {
+    const employee = await createEmployee(db, boss, { fullName: "Ann Test" });
+    const organisation = await createOrganisation(db, boss, { name: "Old Ltd" });
+    const deal = await createOpportunity(db, boss, { organisationId: organisation.id, title: "Site", value: "1000.00" });
+    expect(await openChecklists(db, boss)).toEqual([]);
+    expect(await employeeChecklists(db, boss, employee.id)).toEqual({ items: [], assets: [] });
+    expect(await listAssets(db, boss)).toEqual([]);
+    expect(await listPlaybooks(db, boss)).toEqual([]);
+    expect(await dealChecklist(db, boss, deal.id)).toBeNull();
+    expect(await listFunding(db)).toEqual([]);
+    expect(await fundingOverview(db)).toMatchObject({ raised: "0.00", open: 0 });
+    expect((await teamBoard(db, boss, "fundraising")).stats).toMatchObject({ working: 0, inFlight: 0 });
+    await fundraisingDailyCheck(db);
+    expect(await weeklySearch(db)).toMatchObject({ searched: false });
+    await expect(setLeadDepartments(db, boss.id, member.id, ["FINANCE"])).rejects.toMatchObject({ code: "database_update_needed" });
+    await expect(runAgent(db, boss, { agentKey: "opportunity-scout", message: "Search" })).rejects.toMatchObject({ code: "database_update_needed" });
+  });
+
+  it("switches everything on once the update has run", async () => {
+    migrate("prisma/schema.prisma");
+    // Missing parts are looked for again after 30 seconds.
+    expect(await databaseReady(db, "activity", Date.now() + 31_000)).toBe(true);
+    for (const feature of ["hr", "playbooks", "fundraising"] as const) expect(await databaseReady(db, feature)).toBe(true);
+    expect(await startSession(db, boss.id)).toBeTruthy();
+    expect((await listPlaybooks(db, boss)).length).toBeGreaterThan(0);
+    await setLeadDepartments(db, boss.id, member.id, ["PROJECT_MANAGER"]);
+    expect((await listUsers(db)).find((user) => user.id === member.id)?.leadsDepartments).toEqual(["PROJECT_MANAGER"]);
+    const secret = await uploadDocument(db, boss, { ...file(), title: "ID", confidential: true });
+    expect(await getDocument(db, boss, secret.id)).toMatchObject({ confidential: true });
+    await expect(setApprovedForAi(db, boss, secret.id, true)).rejects.toMatchObject({ code: "conflict" });
+  }, 120_000);
+});

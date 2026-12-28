@@ -6,6 +6,7 @@ import { EmptyRow } from "@/components/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, titleCase } from "@/lib/format";
+import { DatabaseNotice } from "@/components/database-notice";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { AssetActions, NewAsset } from "../people-checklists";
@@ -17,6 +18,7 @@ export default async function AssetsPage() {
   const options = employees.filter((e) => e.status !== "TERMINATED").map((e) => ({ value: e.id, label: `${e.fullName} (${e.employeeNumber})` }));
   return (
     <>
+      <DatabaseNotice feature="hr" />
       {canWrite && <div className="mb-4 flex justify-end"><NewAsset /></div>}
       <div className="overflow-x-auto rounded-lg border bg-card">
         <Table>

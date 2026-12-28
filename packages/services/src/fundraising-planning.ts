@@ -7,6 +7,7 @@ import { documentsChanged, listFundingOwners, nairobiDay } from "./fundraising";
 import { loadSessionUser } from "./identity";
 import { notify } from "./notifications";
 import { hasPermission, type AuthUser } from "./rbac";
+import { databaseReady } from "./readiness";
 import { teamPaused } from "./team-board";
 
 /**
@@ -117,6 +118,7 @@ async function remind(db: PrismaClient, userId: string, title: string, body: str
 
 /** Plain date checks, no AI: what must start, what closes soon, what changed and what was put off until today. */
 export async function fundraisingDailyCheck(db: PrismaClient, now = new Date()) {
+  if (!await databaseReady(db, "fundraising")) return { reminders: 0 };
   const today = nairobiDay(now).getTime();
   const open = await db.fundingOpportunity.findMany({
     where: { status: { in: ["NEW", "PURSUING", "PREPARING", "IN_REVIEW", "WAITING_APPROVAL", "APPROVED"] } },
@@ -155,6 +157,7 @@ export async function setAutopilot(db: PrismaClient, actor: AuthUser, on: boolea
 
 /** Once in each week that starts on Monday. A missed Monday is caught up the next day. */
 export async function weeklySearch(db: PrismaClient, now = new Date(), search: typeof runAgent = runAgent) {
+  if (!await databaseReady(db, "fundraising")) return { searched: false, why: "Waiting for the database update" };
   const ownerId = await autopilotOwner(db);
   if (!ownerId || await teamPaused(db, "fundraising")) return { searched: false, why: "Autopilot is off or the team is paused" };
   if (!claudeConfigured() && search === runAgent) return { searched: false, why: "The Anthropic key is not set" };

@@ -188,7 +188,7 @@ model User {
   lastLoginAt        DateTime?
   emailNotifications Boolean              @default(true)
   /// Departments (role names) this person leads; they are told when a task in one is completed.
-  leadsDepartments   String[]             @default([])
+  leadsDepartments   String[]             @default([]) @ignore
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @default(now()) @updatedAt
   roles              UserRole[]
@@ -1421,7 +1421,7 @@ model Document {
   approvedForAiAt  DateTime?
   approvedForAiBy  String?              @db.Uuid
   // Identity papers and the like: can never be approved for AI.
-  confidential     Boolean              @default(false)
+  confidential     Boolean              @default(false) @ignore
   currentVersionId String?              @unique @db.Uuid
   ownerId          String               @db.Uuid
   archivedAt       DateTime?

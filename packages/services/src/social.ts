@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { audit } from "./audit";
 import { CONTENT_PUBLISH, copyOf, matchesCopy, visibleAttachments } from "./content-approval";
+import { confidentialIds } from "./documents";
 import { AppError, badRequest, conflict, forbidden, notConfigured, notFound } from "./errors";
 import { getFile } from "./file-storage";
 import { configValue } from "./integration-config";
@@ -137,8 +138,8 @@ export const mediaToken = (versionId: string, now = Date.now()) => makeToken("pu
 
 export async function publicMedia(db: PrismaClient, token: string) {
   const versionId = readToken("public-media", token);
-  const version = versionId ? await db.documentVersion.findUnique({ where: { id: versionId }, include: { blob: true, document: { select: { isHr: true, confidential: true } } } }) : null;
-  if (!version?.blob || version.mimeType !== "image/jpeg" || version.document.isHr || version.document.confidential) throw notFound("That file is not available");
+  const version = versionId ? await db.documentVersion.findUnique({ where: { id: versionId }, include: { blob: true, document: { select: { isHr: true } } } }) : null;
+  if (!version?.blob || version.mimeType !== "image/jpeg" || version.document.isHr || (await confidentialIds(db, [version.documentId])).size) throw notFound("That file is not available");
   const content = version.blob.storageKey ? await getFile(version.blob.storageKey) : version.blob.content;
   if (!content) throw notFound("That file is not available");
   return { content, mimeType: version.mimeType };
@@ -160,8 +161,9 @@ export async function postToInstagram(db: PrismaClient, actor: AuthUser, content
   if (copy.text.length > MAX_CAPTION) throw conflict(`Instagram captions can be at most ${MAX_CAPTION} characters`);
   if (copy.attachments.length < 1 || copy.attachments.length > 10) throw conflict("Attach 1 to 10 JPEG pictures and ask for approval again");
   if ((await visibleAttachments(db, actor, copy.attachments)).length !== copy.attachments.length) throw forbidden("You cannot open every attachment");
-  const versions = await db.documentVersion.findMany({ where: { id: { in: copy.attachments.map((a) => a.versionId) } }, include: { document: { select: { isHr: true, confidential: true } } } });
-  if (versions.length !== copy.attachments.length || versions.some((v) => v.mimeType !== "image/jpeg" || v.document.isHr || v.document.confidential)) throw conflict("Every attachment must be a JPEG picture that is not HR or confidential");
+  const versions = await db.documentVersion.findMany({ where: { id: { in: copy.attachments.map((a) => a.versionId) } }, include: { document: { select: { isHr: true } } } });
+  const confidential = await confidentialIds(db, versions.map((v) => v.documentId));
+  if (versions.length !== copy.attachments.length || versions.some((v) => v.mimeType !== "image/jpeg" || v.document.isHr || confidential.has(v.documentId))) throw conflict("Every attachment must be a JPEG picture that is not HR or confidential");
   const account = await savedAccount(db);
   if (!account || new Date(account.expiresAt) <= new Date()) throw notConfigured("Connect Instagram in Admin → Integrations first");
   const base = publicBase();

@@ -2,6 +2,7 @@ import { canManagePlaybooks, listPlaybooks } from "@services/playbooks";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatMoney, toClient } from "@/lib/format";
+import { DatabaseNotice } from "@/components/database-notice";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { PlaybookDialog, StageDialog, StageOrder } from "../playbook-forms";
@@ -14,6 +15,7 @@ export default async function PlaybooksPage() {
 
   return (
     <div className="space-y-4">
+      <DatabaseNotice feature="playbooks" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">The steps each kind of client goes through. Start one from a deal&apos;s page.{!canManage && " Only a director can change them."}</p>
         {canManage && <PlaybookDialog />}
