@@ -9,7 +9,7 @@ import type { ModelRequest, ModelResponse, ResponseItem, ResponsesClient } from 
  */
 export const isClaudeModel = (model: string) => model.startsWith("claude-");
 export const claudeConfigured = () => Boolean(configValue("ANTHROPIC_API_KEY"));
-export const CLAUDE_MISSING = "ANTHROPIC_API_KEY is not set, so the marketing agents are off. Add it in Admin → Integrations to turn them on";
+export const CLAUDE_MISSING = "ANTHROPIC_API_KEY is not set, so the Claude agents are off. Add it in Admin → Integrations to turn them on";
 
 const WEB_SEARCH = { type: "web_search_20260318", name: "web_search", max_uses: 5 } as const;
 type Block = Anthropic.Beta.BetaContentBlock;

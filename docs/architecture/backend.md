@@ -421,3 +421,22 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 |---|---|---|---|
 | GET | `/workflows/runs` | `workflows.manage` | Workflow runs and whether the worker is alive |
 | POST | `/workflows/runs/{id}/retry` | `workflows.manage` | Send a failed run through the queue again. Audited |
+
+## Posting to Instagram
+
+`social.ts`. A person with `marketing.approve` presses Post on an approved (Scheduled) Instagram item. Only the approved versions of JPEG attachments are used (1 to 10, not HR), Instagram fetches each through a signed address that lasts 15 minutes, and a claim row stops a second press posting twice. Agents have no posting tool.
+
+Setup, once:
+
+1. The Instagram account must be a Business or Creator account.
+2. At developers.facebook.com create an app with the Instagram product, "API setup with Instagram login", and add the account to it.
+3. Set the OAuth redirect address to `<AUTH_URL>/admin/integrations/instagram`.
+4. In Admin → Integrations save the Instagram app ID and secret, then press Connect account.
+
+The sign-in lasts about 60 days and posting renews it once it is within 30 days of ending; the worker also does so daily where one runs.
+
+Not built: TikTok, video and Reels. TikTok's content sharing guidelines rule out tools that only post to the company's own accounts, and documents hold at most 10 MB with no video types.
+
+## Icons
+
+Solar Icons Set by 480 Design, CC BY 4.0 (credit required; it is on the Component Library page). Components import from `@/components/icons`, which `scripts/generate-icons.mjs` writes: add an icon to its list and run it.

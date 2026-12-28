@@ -76,6 +76,19 @@
   --chart-4: #8dbdbf;
   --chart-5: #cfe0df;
 
+  /* The Supervisor card and one colour for each agent on a team */
+  --supervisor: #0f3a2e;
+  --supervisor-foreground: #ffffff;
+  --supervisor-live: #ffd84d;
+  --supervisor-live-foreground: #2b2200;
+  --agent-1: #7a3e9d;
+  --agent-2: #1d5fa8;
+  --agent-3: #b4441c;
+  --agent-4: #17704f;
+  --agent-5: #8a5a00;
+  --working: #dff3e4;
+  --working-foreground: #14532d;
+
   /* Sidebar */
   --sidebar: #132d30;
   --sidebar-foreground: #f5f5f5;

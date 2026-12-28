@@ -20,6 +20,7 @@ export default async function MarketingLayout({ children }: { children: ReactNod
           // A single campaign's page belongs under Campaigns.
           { href: "/marketing/campaigns", label: "Campaigns", also: "^/marketing/[0-9a-f-]{36}$" },
           { href: "/marketing/content", label: "Content calendar" },
+          { href: "/marketing/agents", label: "Agents" },
           { href: "/marketing/approvals", label: "Approvals", waiting: pending.filter(isMarketingApproval).length },
         ]}
       />

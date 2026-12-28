@@ -13,6 +13,12 @@
   --font-sans: var(--font-sans);
   --color-link: var(--link);
   --color-highlight: var(--highlight);
+  --color-supervisor: var(--supervisor);
+  --color-supervisor-foreground: var(--supervisor-foreground);
+  --color-supervisor-live: var(--supervisor-live);
+  --color-supervisor-live-foreground: var(--supervisor-live-foreground);
+  --color-working: var(--working);
+  --color-working-foreground: var(--working-foreground);
   --color-waiting: var(--waiting);
   --color-waiting-foreground: var(--waiting-foreground);
   --color-tone-1: var(--tone-1);

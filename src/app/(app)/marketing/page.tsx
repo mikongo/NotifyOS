@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Eye, FileText, Heart, Target, UserPlus } from "lucide-react";
+import { Eye, FileText, Heart, Target, UserPlus } from "@/components/icons";
 import { hasPermission } from "@services/rbac";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
@@ -10,7 +10,7 @@ import { PeriodSwitch } from "@/components/landing/period-switch";
 import { RingChart } from "@/components/landing/ring-chart";
 import { ViewsChart } from "./_components/charts";
 import { Greeting } from "./_components/greeting";
-import { AskButton } from "./_components/sekani-ask";
+import { AskButton } from "@/components/agents/ask-button";
 import { getSocialMetrics, type Format, type Metric, type SocialMetrics } from "./_data/connections";
 import { getLeadSummary } from "./_data/leads";
 import { CHANNEL_LABELS, parseDays, PERIODS, ranges } from "./_data/summary";

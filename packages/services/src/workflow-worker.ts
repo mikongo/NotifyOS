@@ -2,6 +2,7 @@ import { Queue, Worker, type ConnectionOptions } from "bullmq";
 import type { PrismaClient } from "@prisma/client";
 import { sendNotificationEmails } from "./email";
 import { notConfigured } from "./errors";
+import { refreshInstagramToken } from "./social";
 import { refreshConfig } from "./integration-config";
 import { applyRetention } from "./settings";
 import { dispatchQueued, emitWeeklyReports, executeRun, recordHeartbeat, runDailyScan } from "./workflows";
@@ -47,7 +48,10 @@ export async function startWorker(db: PrismaClient, options: { connection?: Conn
   await queue.upsertJobScheduler("retention", { pattern: "30 2 * * *", tz: TIMEZONE }, { name: "retention", opts });
 
   const worker = new Worker(QUEUE, async (job) => {
-    if (job.name === "daily-scan") return runDailyScan(db);
+    if (job.name === "daily-scan") {
+      await refreshInstagramToken(db).catch((error: Error) => log(`The Instagram sign-in could not be renewed: ${error.name}`));
+      return runDailyScan(db);
+    }
     if (job.name === "weekly-report") return emitWeeklyReports(db);
     if (job.name === "retention") return applyRetention(db);
     const outcome = await executeRun(db, job.data.runId);
