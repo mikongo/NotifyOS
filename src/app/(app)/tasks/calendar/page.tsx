@@ -37,7 +37,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" asChild><Link href={`/tasks/calendar?month=${previous}`}>Previous</Link></Button>
-          <h2 className="min-w-40 text-center font-semibold" data-testid="calendar-month">{MONTHS[month]} {year}</h2>
+          <h2 className="text-center sm:min-w-40 font-semibold" data-testid="calendar-month">{MONTHS[month]} {year}</h2>
           <Button variant="outline" size="sm" asChild><Link href={`/tasks/calendar?month=${next}`}>Next</Link></Button>
         </div>
         {canWrite && <NewEvent />}

@@ -1,6 +1,7 @@
 // Runs a command against a disposable local Postgres so tests can never touch the real database.
 // Usage: tsx scripts/with-test-db.ts <command...>
 // Set TEST_DATABASE_URL to use an existing local server instead (for example in CI).
+// Set TEST_DB_UP_TO to a migration name to stop there, for a database that is behind the code.
 // Set TEST_DB_PORT if the default port is taken or reserved; Windows with Hyper-V or WSL often reserves ranges around 54329.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -9,6 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
+import { schemaUpTo } from "./migrations-up-to";
 
 const PORT = Number(process.env.TEST_DB_PORT) || 54329;
 const DB_NAME = "notify_test";
@@ -92,7 +94,7 @@ async function main() {
 
   let code = 1;
   try {
-    const migrate = spawnSync("npx prisma migrate deploy", { env, shell: true, stdio: ["ignore", "ignore", "inherit"] });
+    const migrate = spawnSync(`npx prisma migrate deploy${process.env.TEST_DB_UP_TO ? ` --schema "${schemaUpTo(process.env.TEST_DB_UP_TO)}"` : ""}`, { env, shell: true, stdio: ["ignore", "ignore", "inherit"] });
     if (migrate.status !== 0) throw new Error("Migrations failed on the test database");
     code = await new Promise<number>((resolve) => {
       const child = spawn(command.join(" "), { env, shell: true, stdio: "inherit" });

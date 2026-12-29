@@ -214,7 +214,7 @@ export function SekaniConsole({ canTalk, serverVoice }: { canTalk: boolean; /** 
             </Panel>
           )}
           {!canTalk && unread.length === 0 && known.current && <p className="text-sm text-(--hud-muted)">Nothing new. When I have something for you, it will be here and in your notifications.</p>}
-          {pulse && pulse.addressAs === null && <AddressChoice onSaved={load} />}
+          {pulse?.ready && pulse.addressAs === null && <AddressChoice onSaved={load} />}
           {canTalk && (
             <Panel title="Needs attention">
               {!pulse && <p role="status" className="text-sm text-(--hud-muted)">Checking...</p>}
@@ -238,7 +238,7 @@ export function SekaniConsole({ canTalk, serverVoice }: { canTalk: boolean; /** 
                 {behind.slice(0, 6).map((person) => (
                   <li key={person.id} data-testid="sekani-person" className="flex items-center justify-between gap-3">
                     <span className="min-w-0"><span className="block truncate text-sm font-medium">{person.name}</span><span className="block text-xs text-(--hud-muted)">{person.overdue} overdue, oldest {person.oldestDays} {person.oldestDays === 1 ? "day" : "days"}. {person.doneThisWeek} done this week</span></span>
-                    <NudgeButton person={person} busy={sending !== null} onNudge={() => void nudge(person)} />
+                    {pulse.ready && <NudgeButton person={person} busy={sending !== null} onNudge={() => void nudge(person)} />}
                   </li>
                 ))}
               </ul>

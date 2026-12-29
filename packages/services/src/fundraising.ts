@@ -6,6 +6,7 @@ import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { FUNDING_SUBMIT } from "./fundraising-approval";
 import { notify } from "./notifications";
 import type { AuthUser } from "./rbac";
+import { databaseReady, requireDatabase } from "./readiness";
 
 /**
  * Grants, competitions, events and calls, from first sight to result. Agents read, analyse, plan, draft and review.
@@ -53,11 +54,13 @@ const time = (value: Date | null) => value?.getTime() ?? Number.MAX_SAFE_INTEGER
 
 /** Latest start date first, then alignment, then readiness. */
 export async function listFunding(db: PrismaClient, input: { status?: FundingStatus; openOnly?: boolean } = {}) {
+  if (!await databaseReady(db, "fundraising")) return [];
   const rows = await db.fundingOpportunity.findMany({ where: { status: input.status ?? (input.openOnly ? { in: OPEN_STATUSES } : undefined) }, select: SUMMARY, take: 500 });
   return rows.sort((a, b) => time(a.startBy ?? a.deadline) - time(b.startBy ?? b.deadline) || (b.alignmentScore ?? -1) - (a.alignmentScore ?? -1) || (a.readiness ? rank[a.readiness] : 3) - (b.readiness ? rank[b.readiness] : 3));
 }
 
 export async function getFunding(db: PrismaClient, id: string) {
+  await requireDatabase(db, "fundraising");
   const found = await db.fundingOpportunity.findUnique({ where: { id }, include: { owner: { select: { name: true, email: true } }, drafts: { orderBy: { version: "desc" } } } });
   if (!found) throw notFound("That opportunity does not exist");
   return found;
@@ -380,7 +383,8 @@ export async function fundingOverview(db: PrismaClient, now = new Date()) {
   const today = nairobiDay(now);
   const year = today.getUTCFullYear();
   const inYear = (value: Date | null) => !!value && nairobiDay(value).getUTCFullYear() === year;
-  const [rows, targets] = await Promise.all([db.fundingOpportunity.findMany({ select: { ...SUMMARY, submittedAt: true, resultAt: true, resultNote: true, createdAt: true, updatedAt: true } }), fundingTargets(db, year)]);
+  const ready = await databaseReady(db, "fundraising");
+  const [rows, targets] = await Promise.all([!ready ? [] : db.fundingOpportunity.findMany({ select: { ...SUMMARY, submittedAt: true, resultAt: true, resultNote: true, createdAt: true, updatedAt: true } }), fundingTargets(db, year)]);
   const currency = targets?.currency ?? "KES";
   const won = rows.filter((r) => r.status === "WON" && inYear(r.resultAt));
   const lost = rows.filter((r) => r.status === "NOT_SELECTED" && inYear(r.resultAt));

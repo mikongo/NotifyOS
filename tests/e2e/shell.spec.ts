@@ -223,6 +223,33 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
+
+  test("long names and links stay inside a small screen", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await login(page, "shell-admin@notify.test");
+    const link = "https://docs.example.test/forms/d/e/1FAIpQLSeaWGAxjjbQ9hNb6o2Q4g7NIllJWjyglCFvJ2FiuUC2YIsw/viewform";
+    const headers = { Origin: "http://localhost:3101" };
+    const made = await page.request.post("/api/v1/organisations", { headers, data: { name: `PhoneTest${"longname".repeat(8)}`, notes: link } });
+    expect(made.status(), await made.text()).toBe(201);
+    const { id } = (await made.json()).data;
+    const event = await page.request.post("/api/v1/activities", { headers, data: { type: "CALL", subject: link, organisationId: id, dueAt: new Date().toISOString() } });
+    expect(event.status(), await event.text()).toBe(201);
+    for (const href of ["/dashboard", "/crm", "/crm/organisations", `/crm/organisations/${id}`, "/tasks/calendar", "/marketing", "/marketing/content", "/finance", "/sales"]) {
+      await page.goto(href);
+      const wide = await page.evaluate(() => {
+        const edge = document.documentElement.clientWidth;
+        const found = document.documentElement.scrollWidth > edge ? ["the page"] : [];
+        for (const el of document.querySelectorAll("main a, main button, main h1, main h2, main p, main span")) {
+          // Tabs, boards and tables may scroll inside their own box, and card decoration is cut on purpose.
+          let box = el.parentElement;
+          while (box && box.dataset.slot !== "sidebar-inset" && getComputedStyle(box).overflowX === "visible") box = box.parentElement;
+          if (box?.dataset.slot === "sidebar-inset" && el.getBoundingClientRect().right > edge + 1) found.push(`${el.tagName} ${el.textContent?.slice(0, 40)}`);
+        }
+        return found;
+      });
+      expect(wide, href).toEqual([]);
+    }
+  });
 });
 
 test("after signing in, the welcome intro plays once and opens Sekani", async ({ page }) => {

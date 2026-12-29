@@ -415,6 +415,10 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 | POST | `/voice/speak` | `agents.use` | Text to speech. Returns audio/mpeg |
 | POST | `/voice/transcribe` | `agents.use` | Speech to text. The audio is passed to OpenAI and not stored |
 
+## Marketing project
+
+`marketing-project.ts` runs the five marketing agents from the private Marketing repository through Claude Managed Agents. It is used when `ANTHROPIC_API_KEY`, `MARKETING_REPO_URL` and `MARKETING_REPO_TOKEN` are set; otherwise the built-in agent answers as before. Each conversation has one hosted session, which clones the project when it starts, so a change to the project applies from the next conversation. Every session can read and write its own files. The Creative Designer and Data Analyst can also run scripts, in a workspace that reaches only Google Fonts; the Market Researcher can search and open web pages but cannot run scripts or search company documents. Finished images are fetched from the session by `save_design_image` and kept in Documents. Notify OS tools are declared as custom tools and run in `invokeTool`, so permissions, approvals and the tool log work as for every agent. The session ids are kept in `CompanySetting` (`marketing-project.*`), so there is no migration. A conversation may spend at most $1 (enforced by Anthropic), and a request that takes over four minutes is stopped and can be continued. Anthropic keeps a session's history until it is deleted in the Console.
+
 ### Fundraising and events
 `fundraising.ts` holds the register of grants, competitions, events and calls. Five Claude agents (team "fundraising") read, analyse, plan, draft and review through typed tools, writing as the "Fundraising agents" user. Pursuing, approving and recording a submission belong to people. Approval (`funding.submit`) is for one draft version and only the owner can give it. Dates follow the training curriculum: internal deadline 2, 3 or 5 working days before by size, then whole weeks back from the owner's hours. `team-board.ts` feeds the Supervisor board for this team and marketing.
 

@@ -36,6 +36,8 @@ export type ToolContext = {
   conversationId?: string;
   /** Which agent is working, recorded on what the marketing team saves. */
   agentKey?: string;
+  /** Reads a finished file from the hosted workspace. Only agents running from the Marketing project have one. */
+  workspaceFile?: (filename: string) => Promise<Uint8Array>;
 };
 
 export type AgentTool = {
@@ -177,12 +179,19 @@ export const AGENT_TOOLS: AgentTool[] = [
     schema: z.object({ campaignId: uuid, kind: z.enum(["research", "plan", "design", "report"]), title: text(200), filename: z.string().trim().regex(/\.(md|txt|csv)$/i, "End the name in .md, .txt or .csv").max(200), text: text(20000) }).strict(),
     summarise: async (_db, args) => `Save "${args.title}" in Documents.`,
     run: async ({ db, agentKey }, args) => saveAgentDocument(db, await actingAgentsUser(db), { ...args, agent: agentKey! }) }),
+  tool({ name: "save_design_image", description: "Save a finished PNG, JPG, WebP or PDF from /mnt/session/outputs/ to Documents, so people can see it and it can be attached to a post by its document id. Use a new file name for each version. At most 4 MB.", level: 2, permission: "marketing.write",
+    schema: z.object({ campaignId: uuid, title: text(200), filename: z.string().trim().regex(/^[\w.-]+\.(png|jpe?g|webp|pdf)$/i, "Give only the file name, ending in .png, .jpg, .webp or .pdf").max(200) }).strict(),
+    summarise: async (_db, args) => `Save the design "${args.title}" in Documents.`,
+    run: async ({ db, agentKey, workspaceFile }, args) => {
+      if (!workspaceFile) throw badRequest("Images can be saved only when the agent runs from the Marketing project");
+      return saveAgentDocument(db, await actingAgentsUser(db), { agent: agentKey!, campaignId: args.campaignId, kind: "design", title: args.title, filename: args.filename, bytes: await workspaceFile(args.filename) });
+    } }),
   tool({ name: "save_post_draft", description: "Add a post to the content calendar as a draft, or change one of the team's drafts by passing contentId.", level: 2, permission: "marketing.write",
     schema: z.object({ campaignId: uuid, contentId: uuid.optional(), title: text(200), channel: z.string().trim().max(80).optional(), publishDate: isoDate.optional() }).strict(),
     summarise: async (_db, args) => `Save the draft "${args.title}".`,
     run: async ({ db, agentKey }, args) => saveDraftContent(db, await actingAgentsUser(db), { ...args, agent: agentKey! }) }),
   tool({ name: "send_post_for_approval", description: "Ask a person to approve a draft. Give the final post text and the document ids of any designs.", level: 2, permission: "marketing.write",
-    schema: z.object({ campaignId: uuid, contentId: uuid, text: text(20000), documentIds: z.array(uuid).max(10).optional(), files: z.array(text(200)).max(20).optional() }).strict(),
+    schema: z.object({ campaignId: uuid, contentId: uuid, text: text(20000), documentIds: z.array(uuid).max(10).optional(), files: z.array(text(200)).max(20).optional().describe("Large files kept elsewhere, such as videos: the https link when there is one, else the name") }).strict(),
     summarise: async () => "Send a post for approval.",
     run: async ({ db, agentKey }, args) => requestAgentApproval(db, await actingAgentsUser(db), { ...args, agent: agentKey! }) }),
 

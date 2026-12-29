@@ -1,4 +1,5 @@
 import { emailConfigured } from "@services/email";
+import { databaseReady } from "@services/readiness";
 import { getPreferences } from "@services/preferences";
 import { PageHeader } from "@/components/forms";
 import { db } from "@/lib/server/db";
@@ -14,7 +15,7 @@ export default async function AccountPage() {
     <section>
       <PageHeader title="Account" description={user.email} />
       <AccountForms mfaEnabled={user.mfaEnabled} />
-      <AddressPreference value={preferences.addressAs} />
+      {await databaseReady(db, "sekani") && <AddressPreference value={preferences.addressAs} />}
       <EmailPreference enabled={preferences.emailNotifications} emailAvailable={emailConfigured()} />
     </section>
   );

@@ -19,11 +19,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <SidebarProvider defaultOpen={sidebarOpen}>
       <AppSidebar visibleKeys={visibleKeys} closedGroups={closedGroups} user={{ name: user.name, email: user.email, roles: user.roles.map((r) => r.name), mfaEnabled: user.mfaEnabled }} />
-      <SidebarInset className="min-w-0">
+      <SidebarInset className="min-w-0 overflow-x-clip">
         <TopBar visibleKeys={visibleKeys} />
         {/* SidebarInset is already the page's <main> landmark. */}
         {/* Extra bottom space on phones so the floating voice button never covers the last row of a page. */}
-        <div className="w-full min-w-0 flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-6">{children}</div>
+        <div className="w-full min-w-0 flex-1 p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-6">{children}</div>
       </SidebarInset>
       {visibleKeys.includes("ai") && <SekaniDock />}
       {visibleKeys.includes("ai") && <VoiceAssistant />}

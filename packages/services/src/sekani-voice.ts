@@ -1,4 +1,5 @@
-import type { AddressAs } from "@prisma/client";
+import type { AddressAs, Prisma, PrismaClient } from "@prisma/client";
+import { databaseReady, requireDatabase } from "./readiness";
 
 /** How Sekani speaks to someone. The word comes only from what a person chose or an admin set, never from a name. */
 
@@ -23,6 +24,22 @@ export function addressWord(person: { addressAs: AddressAs | null; name: string 
 export const hail = (opening: string, address: string | null) => `${opening}${address ? `, ${address}` : ""}.`;
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** What people have chosen, by user id. Nobody has before the database has the column, so names are used until then. */
+export async function savedAddresses(db: PrismaClient | Prisma.TransactionClient, userId?: string) {
+  if (!await databaseReady(db, "sekani")) return new Map<string, AddressAs>();
+  const rows = userId
+    ? await db.$queryRaw<{ id: string; address: AddressAs }[]>`SELECT "id"::text AS "id", "addressAs"::text AS "address" FROM "User" WHERE "addressAs" IS NOT NULL AND "id" = ${userId}::uuid`
+    : await db.$queryRaw<{ id: string; address: AddressAs }[]>`SELECT "id"::text AS "id", "addressAs"::text AS "address" FROM "User" WHERE "addressAs" IS NOT NULL`;
+  return new Map(rows.map((row) => [row.id, row.address]));
+}
+
+export const savedAddress = async (db: PrismaClient | Prisma.TransactionClient, userId: string) => (await savedAddresses(db, userId)).get(userId) ?? null;
+
+export async function saveAddress(db: PrismaClient | Prisma.TransactionClient, userId: string, addressAs: AddressAs | null) {
+  await requireDatabase(db, "sekani");
+  await db.$executeRaw`UPDATE "User" SET "addressAs" = ${addressAs}::"AddressAs", "updatedAt" = now() WHERE "id" = ${userId}::uuid`;
+}
 
 /** Told to every agent, because whichever one answers speaks as Sekani. */
 export function addressLine(person: { addressAs: AddressAs | null; name: string | null }) {

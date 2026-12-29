@@ -8,6 +8,7 @@ import { hasPermission } from "@services/rbac";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate, titleCase, toClient } from "@/lib/format";
+import { DatabaseNotice } from "@/components/database-notice";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { UploadDocument } from "../../documents/document-forms";
@@ -38,6 +39,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
         </div>
         {canWrite && <EditEmployee employee={employee} users={users.map((u) => ({ value: u.id, label: u.name ?? u.email }))} />}
       </div>
+      <DatabaseNotice feature="hr" />
       <div className="grid gap-4 lg:grid-cols-2">
         {(["ONBOARDING", "OFFBOARDING"] as const).map((kind) => {
           const list = items.filter((item) => item.kind === kind);

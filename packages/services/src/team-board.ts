@@ -6,6 +6,7 @@ import { CONTENT_PUBLISH } from "./content-approval";
 import { listFunding, nairobiDay } from "./fundraising";
 import { FUNDING_SUBMIT } from "./fundraising-approval";
 import type { AuthUser } from "./rbac";
+import { databaseReady } from "./readiness";
 
 /** What the Supervisor board shows. Every number is counted from saved records; nothing is estimated or made up. */
 
@@ -32,6 +33,7 @@ type Waiting = Record<string, { queue: number; needsYou: number; note?: string }
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 async function fundraisingWaiting(db: PrismaClient): Promise<{ waiting: Waiting; inFlight: number }> {
+  if (!await databaseReady(db, "fundraising")) return { waiting: {}, inFlight: 0 };
   const [open, detail, asked] = await Promise.all([
     listFunding(db, { openOnly: true }),
     db.fundingOpportunity.findMany({

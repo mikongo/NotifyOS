@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { audit } from "./audit";
 import { badRequest } from "./errors";
 import type { AuthUser } from "./rbac";
+import { databaseReady } from "./readiness";
 
 /**
  * Company-wide settings, kept as rows in CompanySetting.
@@ -106,7 +107,8 @@ export async function applyRetention(db: PrismaClient, now = new Date()): Promis
   if (policy.readNotificationsDays !== null) {
     const { count } = await db.notification.deleteMany({ where: { readAt: { not: null, lt: cutoff(policy.readNotificationsDays) } } });
     // What Sekani told someone is a notification too, only longer.
-    const messages = await db.sekaniMessage.deleteMany({ where: { readAt: { not: null, lt: cutoff(policy.readNotificationsDays) } } });
+    const messages = await databaseReady(db, "sekani")
+      ? await db.sekaniMessage.deleteMany({ where: { readAt: { not: null, lt: cutoff(policy.readNotificationsDays) } } }) : { count: 0 };
     result.notificationsDeleted = count + messages.count;
   }
 

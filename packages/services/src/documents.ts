@@ -5,6 +5,7 @@ import { chunkPages, extractText, validateUpload } from "./document-parsing";
 import { cosineSimilarity, embeddingsConfigured, openAiEmbedder, type Embedder } from "./embeddings";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { deleteFile, getFile, newStorageKey, putFile, storageConfigured } from "./file-storage";
+import { databaseReady, requireDatabase } from "./readiness";
 import { hasPermission, type AuthUser } from "./rbac";
 
 const person = { select: { email: true, name: true } } as const;
@@ -29,11 +30,18 @@ function accessFilter(user: AuthUser): Prisma.DocumentWhereInput {
   return conditions.length > 0 ? { archivedAt: null, OR: conditions } : { id: "00000000-0000-0000-0000-000000000000" };
 }
 
+/** Which of these documents are marked confidential. None can be before the database has the mark. */
+export async function confidentialIds(db: PrismaClient, ids: string[]) {
+  if (!ids.length || !await databaseReady(db, "playbooks")) return new Set<string>();
+  const rows = await db.$queryRaw<{ id: string }[]>`SELECT "id"::text AS "id" FROM "Document" WHERE "confidential" AND "id" = ANY(${ids}::uuid[])`;
+  return new Set(rows.map((row) => row.id));
+}
+
 /** Not found rather than forbidden, so a guess at an id reveals nothing about whether it exists. */
 async function accessibleDocument(db: PrismaClient, user: AuthUser, id: string) {
   const document = await db.document.findFirst({ where: { id, ...accessFilter(user) } });
   if (!document) throw notFound("Document not found");
-  return document;
+  return { ...document, confidential: (await confidentialIds(db, [id])).has(id) };
 }
 
 function assertCanChange(user: AuthUser, document: { isHr: boolean }) {
@@ -54,11 +62,11 @@ export function listDocuments(db: PrismaClient, user: AuthUser) {
 }
 
 export async function getDocument(db: PrismaClient, user: AuthUser, id: string) {
-  await accessibleDocument(db, user, id);
-  return db.document.findUniqueOrThrow({
+  const { confidential } = await accessibleDocument(db, user, id);
+  const document = await db.document.findUniqueOrThrow({
     where: { id },
     select: {
-      id: true, title: true, description: true, category: true, visibility: true, isHr: true, confidential: true, employeeId: true, approvedForAi: true, approvedForAiAt: true, ownerId: true, createdAt: true, updatedAt: true, currentVersionId: true,
+      id: true, title: true, description: true, category: true, visibility: true, isHr: true, employeeId: true, approvedForAi: true, approvedForAiAt: true, ownerId: true, createdAt: true, updatedAt: true, currentVersionId: true,
       owner: person, roleAccess: { select: { role: { select: { id: true, name: true } } } },
       // The file contents live in DocumentBlob, so listing versions cannot load them.
       versions: {
@@ -67,6 +75,7 @@ export async function getDocument(db: PrismaClient, user: AuthUser, id: string) 
       },
     },
   });
+  return { ...document, confidential };
 }
 
 // ---- Upload and versions ---------------------------------------------------------------------------------------
@@ -145,6 +154,7 @@ export async function uploadDocument(db: PrismaClient, actor: AuthUser, input: {
 }, embedder?: Embedder) {
   const isHr = !!input.isHr || !!input.employeeId;
   assertCanChange(actor, { isHr });
+  if (input.confidential) await requireDatabase(db, "playbooks");
   if (input.employeeId && !await db.employee.findUnique({ where: { id: input.employeeId }, select: { id: true } })) throw badRequest("That employee does not exist");
   const visibility = input.visibility ?? "INTERNAL";
   if (visibility === "ROLES" && !input.roleIds?.length && !isHr) throw badRequest("Choose at least one role, or make the document internal");
@@ -152,12 +162,13 @@ export async function uploadDocument(db: PrismaClient, actor: AuthUser, input: {
   const document = await withStoredFile(parsed, (parsed) => db.$transaction(async (tx) => {
     const created = await tx.document.create({
       data: {
-        confidential: !!input.confidential, title: input.title?.trim() || parsed.filename, description: input.description, category: input.category, visibility, isHr, employeeId: input.employeeId, ownerId: actor.id,
+        title: input.title?.trim() || parsed.filename, description: input.description, category: input.category, visibility, isHr, employeeId: input.employeeId, ownerId: actor.id,
         roleAccess: visibility === "ROLES" ? { create: (input.roleIds ?? []).map((roleId) => ({ roleId })) } : undefined,
       },
     });
     const version = await storeVersion(tx, created.id, 1, parsed, actor.id);
     await tx.document.update({ where: { id: created.id }, data: { currentVersionId: version.id } });
+    if (input.confidential) await tx.$executeRaw`UPDATE "Document" SET "confidential" = true WHERE "id" = ${created.id}::uuid`;
     await audit(tx, { actorId: actor.id, action: "document.upload", entity: "Document", entityId: created.id, meta: { filename: parsed.filename, size: parsed.bytes.length, isHr } });
     return { document: created, versionId: version.id };
   }));

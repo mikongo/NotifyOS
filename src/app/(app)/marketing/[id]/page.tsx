@@ -36,7 +36,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         </div>
         {canWrite && <EditCampaign campaign={campaign} />}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
         {stats.map(([label, value]) => <Card key={label}><CardHeader><CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle><p className="text-lg font-semibold" data-testid={`campaign-${label.split(" ")[0]}`}>{value}</p></CardHeader></Card>)}
       </div>
       {results.wonOtherCurrency > 0 && <p className="text-sm text-muted-foreground">{results.wonOtherCurrency} won deal(s) in other currencies are counted but not included in the KES figure.</p>}

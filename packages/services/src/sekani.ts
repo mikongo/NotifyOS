@@ -1,7 +1,7 @@
 import { approvalsVisibleTo } from "./approvals";
 import type { PrismaClient } from "@prisma/client";
 import { hasPermission, type AuthUser } from "./rbac";
-import { addressWord, firstNameOf, greeting, nairobiIsoDay } from "./sekani-voice";
+import { addressWord, firstNameOf, greeting, nairobiIsoDay, savedAddress } from "./sekani-voice";
 import { REMOVED_TEXT } from "./settings";
 
 /**
@@ -15,9 +15,9 @@ const dueDay = (due: Date) => due.toISOString().slice(0, 10);
 export async function sekaniCheckIn(db: PrismaClient, user: AuthUser, now = new Date()) {
   const today = nairobiIsoDay(now);
   const tomorrow = nairobiIsoDay(new Date(now.getTime() + 86400000));
-  const profile = await db.user.findUnique({ where: { id: user.id }, select: { name: true, addressAs: true } });
+  const profile = await db.user.findUnique({ where: { id: user.id }, select: { name: true } });
   const firstName = firstNameOf(profile?.name);
-  const address = profile && addressWord(profile);
+  const address = profile && addressWord({ name: profile.name, addressAs: await savedAddress(db, user.id) });
 
   const tasks = hasPermission(user, "tasks.read")
     ? await db.task.findMany({

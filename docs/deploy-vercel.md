@@ -23,3 +23,14 @@ Vercel runs the web app. It cannot run the background worker, so plan for both.
 - **Time:** Vercel stops a request after 300 seconds by default. The app stops an agent before that, so leave this setting alone.
 - **Plan:** Vercel's free Hobby plan is for personal, non-commercial use. A business needs a paid plan; check the current price.
 - **If the app is down, so is its agent.** It can explain a failed build while an earlier version is still live, which is the usual case. If production itself will not load, roll back in the Vercel dashboard.
+
+## Features waiting for the database update
+
+Fundraising, HR checklists and assets, deal playbooks, team activity, department leads and Sekani's messages (with "sir" or "miss") are live before their tables exist. Until then their screens open empty with a notice and refuse to save; everything else works as before.
+
+To switch them on:
+
+1. Back up the live database.
+2. From `main`, with `DATABASE_URL` and `DIRECT_URL` set to the live database, run `npx prisma migrate deploy`. It runs eight migrations. They only add tables, columns, roles and permissions; nothing is removed or rewritten.
+3. Wait 30 seconds and reload. No new release is needed. Sign-in times are recorded from each person's next sign-in.
+4. Set `CRON_SECRET` in Vercel and redeploy, so the daily fundraising reminders and Sekani's three daily checks run. The Sekani times in `vercel.json` are 08:00, 13:00 and 17:00 Nairobi; if you change them on the page, change them there too.

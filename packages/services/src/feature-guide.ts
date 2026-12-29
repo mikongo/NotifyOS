@@ -58,7 +58,7 @@ export const FEATURES: Feature[] = [
     pages: { "/fundraising": "The year at a glance: target, amount raised, what is being applied for and what needs you.", "/fundraising/opportunities": "Every opportunity, the one to start soonest first.", "/fundraising/agents": "The five agents and what each is doing.", "/fundraising/about": "The company facts and proof the agents are allowed to use." } },
   { key: "marketing", name: "Marketing", path: "/marketing", permission: "marketing.read",
     what: "Campaigns and the content plan, and what each campaign actually returned.",
-    howTo: ["Create a campaign with its budget and dates.", "Plan content items for it. Nothing is ever published from here."],
+    howTo: ["Create a campaign with its budget and dates.", "Plan content items for it. Approved Instagram items can be posted from the Content calendar by someone who approves marketing content. Everything else is published on its own channel and recorded here."],
     pages: { "/marketing/content": "Content plan: the posts and pieces planned for each campaign." } },
   { key: "partnerships", name: "Partnerships", path: "/partnerships", permission: "partnerships.read",
     what: "Partners, their agreements, notes and the next follow-up with each.",

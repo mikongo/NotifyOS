@@ -12,7 +12,7 @@ export function SendForApproval({ item, documents }: { item: { id: string; title
       submitLabel="Send for approval"
       fields={[
         { name: "text", label: "Final text", type: "textarea", required: true },
-        { name: "files", label: "Files to post by hand", type: "textarea", hint: "Large files kept outside Notify OS, one name per line." },
+        { name: "files", label: "Files to post by hand", type: "textarea", hint: "Large files kept outside Notify OS, such as videos: a name or an https link, one per line." },
       ]}
       onSubmit={(values) => api(`/api/v1/content/${item.id}/request-approval`, {
         method: "POST",

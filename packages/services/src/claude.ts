@@ -4,7 +4,7 @@ import { configValue } from "./integration-config";
 import type { ModelRequest, ModelResponse, ResponseItem, ResponsesClient } from "./openai";
 
 /**
- * The only module that talks to Anthropic. It answers in the same shape as openai.ts, so agents running on Claude use
+ * The only way to Anthropic: marketing-project.ts, which runs hosted sessions, takes its client from here. It answers in the same shape as openai.ts, so agents running on Claude use
  * the same loop, tools, permission checks and approvals as the rest. With no key it raises, so nothing is simulated.
  */
 export const isClaudeModel = (model: string) => model.startsWith("claude-");
@@ -51,7 +51,7 @@ function toResponse(content: Block[], stopReason: string | null, usage: { input_
 }
 
 /** Error bodies are never read into messages or logs, because a provider's error can echo the request. */
-function providerError(error: unknown) {
+export function providerError(error: unknown) {
   if (error instanceof Anthropic.APIConnectionTimeoutError) return new AppError("claude_timeout", 504, "Claude took too long");
   if (error instanceof Anthropic.APIConnectionError) return new AppError("claude_unreachable", 502, "Claude could not be reached");
   if (error instanceof Anthropic.AuthenticationError) return new AppError("claude_rejected", 502, "Anthropic refused the key. ANTHROPIC_API_KEY is probably wrong");
@@ -60,13 +60,17 @@ function providerError(error: unknown) {
   return error;
 }
 
+export function claudeClient() {
+  const apiKey = configValue("ANTHROPIC_API_KEY");
+  if (!apiKey) throw notConfigured(CLAUDE_MISSING);
+  return new Anthropic({ apiKey, timeout: 150_000, maxRetries: 1 });
+}
+
 export function claudeMessages(): ResponsesClient {
   // Once the runner stops offering tools, they still have to be declared because the history uses them.
   let declared: Anthropic.Beta.BetaToolUnion[] = [];
   return async (request: ModelRequest) => {
-    const apiKey = configValue("ANTHROPIC_API_KEY");
-    if (!apiKey) throw notConfigured(CLAUDE_MISSING);
-    const client = new Anthropic({ apiKey, timeout: 150_000, maxRetries: 1 });
+    const client = claudeClient();
     const offered: Anthropic.Beta.BetaToolUnion[] = request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters as Anthropic.Beta.BetaTool.InputSchema }));
     if (offered.length && request.webSearch) offered.push(WEB_SEARCH);
     if (offered.length) declared = offered;

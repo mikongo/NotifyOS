@@ -22,7 +22,7 @@ const PERIODS: { key: DirectorPeriod; label: string; words: string }[] = [
 ];
 
 const short = (amount: string) => shortMoney(amount, "KES").replace("KES ", "");
-const card = "rounded-panel p-5";
+const card = "rounded-panel p-4 sm:p-5";
 const cardLink = "rounded-sm underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 /** This period as a solid line with an area under it, the one before as a dotted line. Numbers here only place marks. */
@@ -112,7 +112,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <p className="text-xs">Solid: this period. Dotted: the one before.</p>
             </div>
             <p className="mt-1 flex items-baseline gap-2">
-              <span className="font-heading text-[38px] leading-none font-semibold"><Money amount={sales.total} testId="director-sales" /></span>
+              <span className="font-heading text-[28px] sm:text-[38px] leading-none font-semibold"><Money amount={sales.total} testId="director-sales" /></span>
               {change !== null && <span className="text-sm font-semibold">{change >= 0 ? "↑" : "↓"} {Math.abs(change)}%</span>}
             </p>
             <SalesLines now={sales.line} before={sales.previousLine} labels={sales.labels} />
@@ -121,7 +121,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <section aria-label="Pipeline" className={`${card} bg-tone-3 text-tone-3-text xl:col-span-3`}>
             <h2 className="text-base font-semibold"><Link href="/sales/pipeline" className={cardLink}>Pipeline &rsaquo;</Link></h2>
             <p className="mt-1 flex flex-wrap items-baseline gap-2">
-              <span className="font-heading text-[34px] leading-none font-semibold"><Money amount={sales.pipeline} /></span>
+              <span className="font-heading text-[26px] sm:text-[34px] leading-none font-semibold"><Money amount={sales.pipeline} /></span>
               <span className="text-xs">{sales.openCount} open deal{sales.openCount === 1 ? "" : "s"}</span>
             </p>
             <ul className="mt-3 space-y-3">
@@ -138,7 +138,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <h2 className="text-base font-semibold"><Link href="/sales/forecast" className={cardLink}>Team &rsaquo;</Link></h2>
             {leader ? (
               <>
-                <p className="mt-1 truncate font-heading text-[30px] leading-tight font-semibold">{leader.name}</p>
+                <p className="mt-1 truncate font-heading text-2xl sm:text-[30px] leading-tight font-semibold">{leader.name}</p>
                 <p className="text-xs">leads with {formatMoney(leader.amount, "KES")} {period.words}</p>
                 <ul className="mt-auto flex items-end gap-3 pt-4">
                   {sales.team.map((row) => (
@@ -185,7 +185,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {calls && (
           <section aria-label="Calls this week" className={`${card} flex flex-col bg-accent text-accent-foreground xl:col-span-3`}>
             <h2 className="text-base font-semibold">Calls this week</h2>
-            <p className="mt-1 font-heading text-[34px] leading-none font-semibold">{callTotal}</p>
+            <p className="mt-1 font-heading text-[26px] sm:text-[34px] leading-none font-semibold">{callTotal}</p>
             <ul className="mt-auto flex items-end gap-1 pt-4" aria-label="Calls each day">
               {calls.map((day) => (
                 <li key={day.label} className="min-w-0 flex-1 text-center text-xs">

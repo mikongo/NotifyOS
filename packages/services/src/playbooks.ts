@@ -5,6 +5,7 @@ import { documentAccessFilter, uploadDocument } from "./documents";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { rateFor } from "./ledger";
 import { hasPermission, type AuthUser } from "./rbac";
+import { databaseReady } from "./readiness";
 
 type StageTemplate = { name: string; kind?: StageKind; needsFile?: boolean; fromClient: string[]; weSend: string[]; doneWhen: string };
 type PlaybookTemplate = { name: string; description: string; depositPercent: number; companyCheckAbove?: string; searchFee?: string; stages: StageTemplate[] };
@@ -67,6 +68,7 @@ function requireManage(user: AuthUser) {
 
 export async function listPlaybooks(db: PrismaClient, user: AuthUser) {
   requireSales(user, "sales.read");
+  if (!await databaseReady(db, "playbooks")) return [];
   if (await db.playbook.count() === 0) await createDefaults(db);
   return db.playbook.findMany({ orderBy: { name: "asc" }, include: { stages: { orderBy: { position: "asc" } } } });
 }
@@ -179,6 +181,7 @@ async function companyCheckApplies(db: Reader, opportunityId: string, above: Pri
 
 export async function dealChecklist(db: PrismaClient, user: AuthUser, opportunityId: string) {
   requireSales(user, "sales.read");
+  if (!await databaseReady(db, "playbooks")) return null;
   const run = await db.dealPlaybook.findUnique({
     where: { opportunityId },
     include: { stages: { orderBy: { position: "asc" }, include: { completedBy: { select: { name: true, email: true } }, files: true } } },

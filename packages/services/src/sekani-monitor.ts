@@ -6,7 +6,8 @@ import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { formatMoney } from "./money";
 import { notify } from "./notifications";
 import { hasPermission, type AuthUser } from "./rbac";
-import { addressWord, greeting, hail, nairobiIsoDay, nairobiTime, plural } from "./sekani-voice";
+import { databaseReady, requireDatabase } from "./readiness";
+import { addressWord, greeting, hail, nairobiIsoDay, nairobiTime, plural, savedAddress, savedAddresses } from "./sekani-voice";
 import { isServiceAccount } from "./service-accounts";
 
 /**
@@ -86,13 +87,16 @@ function split(tasks: OpenTask[], day: string) {
   return { overdue, today: tasks.filter((task) => dueDay(task) === day), oldestDays: overdue.length ? daysLate(overdue[0], day) : 0 };
 }
 
-const activePeople = async (db: Db) => (await db.user.findMany({
+const activePeople = async (db: Db) => {
+  const addresses = await savedAddresses(db);
+  return (await db.user.findMany({
   where: { status: "ACTIVE" }, orderBy: { email: "asc" },
-  select: { id: true, name: true, email: true, addressAs: true, roles: { select: { role: { select: { name: true, permissions: { select: { permission: { select: { key: true } } } } } } } } },
+  select: { id: true, name: true, email: true, roles: { select: { role: { select: { name: true, permissions: { select: { permission: { select: { key: true } } } } } } } } },
 })).filter((user) => !isServiceAccount(user.email)).map(({ roles, ...user }) => ({
-  ...user, display: user.name ?? user.email,
+  ...user, addressAs: addresses.get(user.id) ?? null, display: user.name ?? user.email,
   auth: { id: user.id, roles: roles.map(({ role }) => ({ name: role.name, permissions: role.permissions.map((p) => p.permission.key) })) } satisfies AuthUser,
 }));
+};
 
 export type PersonLoad = { id: string; name: string; overdue: number; oldestDays: number; dueToday: number; doneThisWeek: number; messagedToday: boolean };
 
@@ -102,7 +106,7 @@ async function teamLoad(db: PrismaClient, now: Date): Promise<PersonLoad[]> {
   const [people, tasks, done, nudges] = await Promise.all([
     activePeople(db), openTasks(db, day),
     db.task.groupBy({ by: ["assigneeId"], where: { status: "DONE", completedAt: { gte: new Date(now.getTime() - 7 * DAY) }, assigneeId: { not: null } }, _count: { _all: true } }),
-    db.sekaniMessage.findMany({ where: { kind: "NUDGE", dedupeKey: { endsWith: `:${day}` } }, select: { userId: true } }),
+    databaseReady(db, "sekani").then((ready) => (ready ? db.sekaniMessage.findMany({ where: { kind: "NUDGE", dedupeKey: { endsWith: `:${day}` } }, select: { userId: true } }) : [])),
   ]);
   return people.map(({ id, display }) => {
     const own = split(tasks.filter((task) => task.assigneeId === id), day);
@@ -193,17 +197,21 @@ export function briefingText(opening: string, areas: Area[], team: PersonLoad[] 
 
 export async function businessPulse(db: PrismaClient, user: AuthUser, now = new Date()) {
   const team = hasPermission(user, "dashboard.read") ? await teamLoad(db, now) : null;
-  const [profile, areas, settings, last] = await Promise.all([
-    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { name: true, addressAs: true } }),
+  const [profile, addressAs, ready, areas, settings, last] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { name: true } }),
+    savedAddress(db, user.id),
+    databaseReady(db, "sekani"),
     readAreas(db, user, team, now),
     monitorSettings(db),
     db.workflowRun.findFirst({ where: { type: "sekani_check", status: "SUCCEEDED" }, orderBy: { finishedAt: "desc" }, select: { finishedAt: true } }),
   ]);
   const judged = areas.filter((area) => area.status !== "unknown");
   return {
-    at: now, addressAs: profile.addressAs,
+    at: now, addressAs,
+    /** False until the database can hold messages. Everything else here is counted from records that already exist. */
+    ready,
     areas, onTrack: judged.filter((area) => area.status === "on-track").length, judged: judged.length,
-    people: team, briefing: briefingText(hail(greeting(now), addressWord(profile)), areas, team),
+    people: team, briefing: briefingText(hail(greeting(now), addressWord({ name: profile.name, addressAs })), areas, team),
     monitor: { ...settings, next: nextCheck(settings, now), lastRunAt: last?.finishedAt ?? null, canManage: hasPermission(user, "agents.manage") },
   };
 }
@@ -212,10 +220,12 @@ export async function businessPulse(db: PrismaClient, user: AuthUser, now = new 
 
 /** Always the caller's own. There is no way to read what Sekani said to someone else. */
 export async function listSekaniMessages(db: PrismaClient, userId: string) {
+  if (!await databaseReady(db, "sekani")) return [];
   return db.sekaniMessage.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, kind: true, title: true, body: true, readAt: true, createdAt: true } });
 }
 
 export async function markSekaniMessagesRead(db: PrismaClient, userId: string, ids: string[], now = new Date()) {
+  await requireDatabase(db, "sekani");
   await db.$transaction(async (tx) => {
     await tx.sekaniMessage.updateMany({ where: { userId, id: { in: ids }, readAt: null }, data: { readAt: now } });
     // The bell only said to come here, so it is answered once nothing is left to hear.
@@ -285,10 +295,10 @@ export async function sendCheckMessages(tx: Prisma.TransactionClient, payload: {
 
 /** The sentence the person asking confirms, and the check that there is something true to say. */
 async function nudgeFacts(db: Db, userId: string, now: Date) {
-  const person = await db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, status: true, addressAs: true } });
+  const person = await db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, status: true } });
   if (!person || person.status !== "ACTIVE" || isServiceAccount(person.email)) throw notFound("That person does not have an active account");
   const day = nairobiIsoDay(now);
-  return { person, day, display: person.name ?? person.email, ...split(await openTasks(db, day, userId), day) };
+  return { person: { ...person, addressAs: await savedAddress(db, userId) }, day, display: person.name ?? person.email, ...split(await openTasks(db, day, userId), day) };
 }
 
 export async function describeNudge(db: Db, userId: string, now = new Date()) {
@@ -299,6 +309,7 @@ export async function describeNudge(db: Db, userId: string, now = new Date()) {
 /** Calls one person out, privately, on what their own records show. Once a day each, and never about someone who is on time. */
 export async function nudgePerson(db: PrismaClient, actor: AuthUser, userId: string, now = new Date()) {
   if (!hasPermission(actor, "dashboard.read")) throw forbidden();
+  await requireDatabase(db, "sekani");
   if (userId === actor.id) throw badRequest("That is you. Your own tasks are on this page");
   const { person, day, display, overdue, today, oldestDays } = await nudgeFacts(db, userId, now);
   if (!overdue.length && !today.length) throw conflict(`${display} has nothing overdue or due today, so there is nothing to raise`);

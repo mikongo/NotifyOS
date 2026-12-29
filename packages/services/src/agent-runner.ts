@@ -10,11 +10,13 @@ import type { Embedder } from "./embeddings";
 import { AppError, conflict, forbidden, notConfigured, notFound } from "./errors";
 import { pageContextLine } from "./feature-guide";
 import { loadSessionUser } from "./identity";
+import { askMarketingProject, marketingProjectReady } from "./marketing-project";
 import { notify } from "./notifications";
-import { addressLine } from "./sekani-voice";
+import { addressLine, savedAddress } from "./sekani-voice";
 import { teamPaused } from "./team-board";
 import { costOf, functionCalls, OPENAI_MISSING, openAiConfigured, openAiResponses, outputText, type FunctionTool, type ResponseItem, type ResponsesClient } from "./openai";
 import { authoriseAgentAction, hasPermission, type AuthUser, type AutonomyLevel } from "./rbac";
+import { requireDatabase } from "./readiness";
 
 const MAX_INPUT_CHARS = 4000;
 const MAX_RESULT_CHARS = 20000;
@@ -41,7 +43,7 @@ export function todayLine(now = new Date()) {
 
 export type RunInput = { agentKey: string; message: string; conversationId?: string; source?: "CHAT" | "VOICE" | "WORKFLOW"; /** The page the person is on, such as /finance/invoices. */ page?: string };
 /** Swappable for tests. Undefined uses OpenAI when embeddings are set up; null turns memory off. */
-export type RunDeps = { embedder?: Embedder | null };
+export type RunDeps = { embedder?: Embedder | null; projectPollMs?: number; projectDeadlineMs?: number };
 type Internal = { parentRunId?: string; maxLevel?: AutonomyLevel; depth?: number };
 
 /** The tools this agent may offer this person. The model is never told about the rest. */
@@ -130,9 +132,14 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   if (!canUseAgent(user, agent.key)) throw forbidden(`The ${agent.name} agent belongs to another department`);
   if (!agent.enabled) throw conflict(`The ${agent.name} agent is turned off`);
   const team = agentDefinition(agent.key)?.team;
+  if (team === "fundraising") await requireDatabase(db, "fundraising");
   if (team && await teamPaused(db, team)) throw conflict(`The ${team} agents are paused. Resume them on their page`);
   const claude = isClaudeModel(agent.model);
   if (!client && !(claude ? claudeConfigured() : openAiConfigured())) throw notConfigured(claude ? CLAUDE_MISSING : OPENAI_MISSING);
+  const project = agentDefinition(agent.key)?.project;
+  const fromProject = !client && claude && !!project && marketingProjectReady();
+  // One session holds the conversation, so two requests at once would mix their answers.
+  if (fromProject && input.conversationId && await db.agentRun.count({ where: { conversationId: input.conversationId, userId: user.id, agentId: agent.id, status: "RUNNING", startedAt: { gte: new Date(Date.now() - 300_000) } } })) throw conflict("The agent is still working on your last message");
   const send = client ?? (claude ? claudeMessages() : openAiResponses());
   const message = input.message.trim().slice(0, MAX_INPUT_CHARS);
 
@@ -159,18 +166,24 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
     remembered = await recallMemories(db, user.id, message, { embedder, excludeConversationId: input.conversationId, limit: 3 })
       .catch((error) => { console.error("Could not recall Sekani memory:", error instanceof Error ? error.name : "unknown"); return []; });
   }
-  const profile = topLevel ? await db.user.findUnique({ where: { id: user.id }, select: { name: true, addressAs: true } }) : null;
+  const profile = topLevel ? await db.user.findUnique({ where: { id: user.id }, select: { name: true } }) : null;
+  const address = profile ? `\n${addressLine({ name: profile.name, addressAs: await savedAddress(db, user.id) })}` : "";
   const pageLine = topLevel ? pageContextLine(input.page) : "";
 
   const maxLevel = Math.min(agent.maxLevel, input.maxLevel ?? 3) as AutonomyLevel;
-  const allowed = toolsFor(agent.key, maxLevel, user);
+  const allowed = toolsFor(agent.key, maxLevel, user).filter((item) => fromProject
+    // An agent that opens web pages gets no company documents, so a hostile page cannot ask for them.
+    ? !(project?.web && item.name === "search_documents")
+    // There is no workspace to take an image from.
+    : item.name !== "save_design_image");
   const run = await db.agentRun.create({
     data: { agentId: agent.id, userId: user.id, conversationId: input.conversationId ?? crypto.randomUUID(), parentRunId: input.parentRunId, source: input.parentRunId ? "COORDINATOR" : input.source ?? "CHAT", input: message, model: agent.model },
   });
 
   let inputTokens = 0;
   let outputTokens = 0;
-  const totals = () => ({ inputTokens, outputTokens, costUsd: costOf(agent.model, inputTokens, outputTokens), finishedAt: new Date() });
+  const usage = { inputTokens: 0, outputTokens: 0, costUsd: null as string | null };
+  const totals = () => (fromProject ? { ...usage, finishedAt: new Date() } : { inputTokens, outputTokens, costUsd: costOf(agent.model, inputTokens, outputTokens), finishedAt: new Date() });
   const context: ToolContext = {
     db, user, embedder, conversationId: run.conversationId, agentKey: agent.key,
     askAgent: (input.depth ?? 0) === 0 ? async (key, question) => {
@@ -182,12 +195,24 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   try {
     const deadline = Date.now() + RUN_DEADLINE_MS;
     let toolCalls = 0;
-    for (;;) {
+    const invoke = async (name: string, args: string) => forModel(++toolCalls > agent.maxToolCalls
+      ? { status: "limit_reached", error: "This agent has reached its tool limit for one request. Answer with what you have." }
+      : await invokeTool({ db, user, run, maxLevel, agentName: agent.name, allowed, context }, name, args));
+    const personal = `${address}${pageLine ? `\n${pageLine}` : ""}${memoryContext(remembered)}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`;
+    if (fromProject && project) {
+      const output = await askMarketingProject(db, {
+        userId: user.id, conversationId: run.conversationId, agentKey: agent.key, model: agent.model, context: `${GROUND_RULES}\n${todayLine()}${personal}`,
+        message, history, tools: allowed.map(asFunctionTool), access: project, usage,
+        callTool: (name, args, workspaceFile) => { context.workspaceFile = workspaceFile; return invoke(name, args); }, pollMs: deps.projectPollMs, deadlineMs: deps.projectDeadlineMs,
+      });
+      await db.agentRun.update({ where: { id: run.id }, data: { ...totals(), status: "COMPLETED", output } });
+      if (topLevel && run.source !== "WORKFLOW") await rememberRun(db, { ...run, output }, agent, embedder);
+    } else for (;;) {
       if (Date.now() > deadline) throw new AppError("agent_timeout", 504, "The agent took too long and was stopped");
       const canCallTools = toolCalls < agent.maxToolCalls;
       const response = await send({
         model: agent.model,
-        instructions: `${GROUND_RULES}\n${todayLine()}\n\nYou are Sekani, the Notify Labs assistant, working here as the ${agent.name} agent. ${agent.instructions}${profile ? `\n${addressLine(profile)}` : ""}${pageLine ? `\n${pageLine}` : ""}${memoryContext(remembered)}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`,
+        instructions: `${GROUND_RULES}\n${todayLine()}\n\nYou are Sekani, the Notify Labs assistant, working here as the ${agent.name} agent. ${agent.instructions}${personal}`,
         input: items,
         tools: canCallTools ? allowed.map(asFunctionTool) : [],
         ...(claude && agentDefinition(agent.key)?.webSearch ? { webSearch: true } : {}),
@@ -202,13 +227,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
         break;
       }
       items.push(...response.output);
-      for (const call of calls) {
-        toolCalls++;
-        const result = toolCalls > agent.maxToolCalls
-          ? { status: "limit_reached", error: "This agent has reached its tool limit for one request. Answer with what you have." }
-          : await invokeTool({ db, user, run, maxLevel, agentName: agent.name, allowed, context }, call.name, call.arguments);
-        items.push({ type: "function_call_output", call_id: call.call_id, output: forModel(result) });
-      }
+      for (const call of calls) items.push({ type: "function_call_output", call_id: call.call_id, output: await invoke(call.name, call.arguments) });
     }
   } catch (error) {
     await db.agentRun.update({ where: { id: run.id }, data: { ...totals(), status: "FAILED", error: safeMessage(error) } });

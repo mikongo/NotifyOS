@@ -363,3 +363,19 @@ test.describe("the Sekani command centre", () => {
     await expect(page.getByTestId("sekani-status")).toContainText("Listening");
   });
 });
+
+test("the supervisor's globe drifts, and stays still for people who prefer less motion", async ({ page }) => {
+  const picture = () => page.getByTestId("particle-globe").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  await login(page, ADMIN);
+  await page.goto("/fundraising/agents");
+  const first = await picture();
+  await expect.poll(picture).not.toBe(first);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(page.getByTestId("particle-globe")).toBeVisible();
+  await page.waitForTimeout(500);
+  const still = await picture();
+  await page.waitForTimeout(500);
+  expect(await picture()).toBe(still);
+});

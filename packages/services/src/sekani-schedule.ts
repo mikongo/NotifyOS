@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { databaseReady } from "./readiness";
 import { dueSlot, monitorSettings } from "./sekani-monitor";
 import { emitWorkflow } from "./workflow-events";
 import { executeRun } from "./workflows";
@@ -8,6 +9,8 @@ import { executeRun } from "./workflows";
  * the Sekani page open, so a missed timer is caught up. The run's key and its claim mean it happens once, whoever calls.
  */
 export async function runDueSekaniCheck(db: PrismaClient, now = new Date()) {
+  // The run is not recorded either, so today's check still happens if the database is updated in time.
+  if (!await databaseReady(db, "sekani")) return { ran: false as const };
   const due = dueSlot(await monitorSettings(db), now);
   if (!due) return { ran: false as const };
   const key = `sekani_check:${due.day}:${due.slot}`;

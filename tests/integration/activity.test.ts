@@ -30,7 +30,7 @@ describe("sign-in sessions", () => {
   it("records when someone signed in, was last seen and signed out", async () => {
     const t0 = new Date();
     const later = (minutes: number) => new Date(t0.getTime() + minutes * 60_000);
-    const id = await startSession(prisma, pm.id);
+    const id = (await startSession(prisma, pm.id))!;
     const person = async (now: Date) => (await teamActivity(prisma, { now })).people.find((row) => row.id === pm.id)!;
 
     expect((await person(later(1))).active).toBe(true);

@@ -23,9 +23,9 @@ export function Alert({ tone = "error", children }: { tone?: "error" | "info"; c
 
 export function PageHeader({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-[28px] leading-tight font-semibold sm:text-[34px]">{title}</h1>
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:mb-6">
+      <div className="min-w-0">
+        <h1 className="text-[22px] leading-tight font-semibold sm:text-[34px]">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
       {children}

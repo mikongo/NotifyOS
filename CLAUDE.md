@@ -18,7 +18,8 @@ Done: Phases 1-8 (see docs/architecture/backend.md). Existing, tested: accountin
 - Agents read documents only through searchDocuments with forAgent: true.
 - Agents reach data only through typed tools in agent-tools.ts. A financial or external tool is level 3, so it goes through approval, and anything that changes data needs a summarise function.
 - OpenAI is reached only through openai.ts and embeddings.ts. A missing key raises a clear error; nothing is ever simulated.
-- Anthropic is reached only through claude.ts. Agents whose model starts "claude-" run there, through the same runner, tools and approvals as the rest.
+- The marketing team runs from the Marketing project on GitHub (marketing-project.ts) once its address and token are saved. What they should do and how lives only in that project; never copy it here. The hosted session gets no Notify OS key, and never both scripts and the web: its tool calls run here through invokeTool, as the person asking.
+- Anthropic is reached only through claude.ts (marketing-project.ts takes its client from there). Agents whose model starts "claude-" run there, through the same runner, tools and approvals as the rest.
 - The marketing team's tools write as the "Marketing agents" user, so the person asking can approve the result. They never approve, publish or send.
 - Workflow handlers change data only inside their transaction, so a retry cannot repeat a side effect. New events go through emitWorkflow.
 - Never list documents or their text except through documentAccessFilter in documents.ts.
@@ -45,3 +46,4 @@ Done: Phases 1-8 (see docs/architecture/backend.md). Existing, tested: accountin
 - Sekani says sir or miss only from User.addressAs, which a person or an admin sets. Never infer it from a name.
 - "Hi Sekani" is off until the person switches it on, and only listens while the tab is in front.
 - Social posting goes through social.ts: a person with marketing.approve, the exact approved versions, once only. Agents get no posting tool.
+- Code can go live before its migration. A feature that needs new tables or columns is listed in readiness.ts: check databaseReady() before reading, show DatabaseNotice, and never let sign-in or an existing screen depend on it. New columns on existing tables are @ignore in schema.prisma and reached only through helpers that check first. tests/integration/before-database-update.test.ts proves it.
