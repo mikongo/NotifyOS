@@ -5,6 +5,7 @@ import { notConfigured } from "./errors";
 import { refreshInstagramToken } from "./social";
 import { fundraisingDailyCheck, weeklySearch } from "./fundraising-planning";
 import { refreshConfig } from "./integration-config";
+import { runDueSekaniCheck } from "./sekani-schedule";
 import { applyRetention } from "./settings";
 import { dispatchQueued, emitWeeklyReports, executeRun, recordHeartbeat, runDailyScan } from "./workflows";
 
@@ -45,6 +46,8 @@ export async function startWorker(db: PrismaClient, options: { connection?: Conn
   const opts = { attempts: 3, backoff: { type: "exponential", delay: 60000 } };
   await queue.upsertJobScheduler("daily-scan", { pattern: "0 6 * * *", tz: TIMEZONE }, { name: "daily-scan", opts });
   await queue.upsertJobScheduler("weekly-report", { pattern: "0 7 * * 1", tz: TIMEZONE }, { name: "weekly-report", opts });
+  // Often, because the times are set on the Sekani page. It does nothing until one of them comes round.
+  await queue.upsertJobScheduler("sekani-check", { pattern: "*/5 * * * *", tz: TIMEZONE }, { name: "sekani-check", opts });
   // Quiet hours, and it does nothing until someone sets a retention period in System Settings.
   await queue.upsertJobScheduler("retention", { pattern: "30 2 * * *", tz: TIMEZONE }, { name: "retention", opts });
 
@@ -55,6 +58,7 @@ export async function startWorker(db: PrismaClient, options: { connection?: Conn
       await weeklySearch(db).catch((error: Error) => log(`The weekly search failed: ${error.name}`));
       return runDailyScan(db);
     }
+    if (job.name === "sekani-check") return runDueSekaniCheck(db);
     if (job.name === "weekly-report") return emitWeeklyReports(db);
     if (job.name === "retention") return applyRetention(db);
     const outcome = await executeRun(db, job.data.runId);

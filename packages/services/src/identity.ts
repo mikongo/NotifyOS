@@ -1,4 +1,5 @@
 import { leadDepartments } from "./activity";
+import { savedAddresses } from "./sekani-voice";
 import { createHash, randomBytes } from "node:crypto";
 import { hash, verify } from "@node-rs/argon2";
 import { generateSecret, generateURI, verify as verifyTotp } from "otplib";
@@ -252,10 +253,10 @@ export async function revokeInvitation(db: PrismaClient, actor: AuthUser, id: st
 // ---- Users ---------------------------------------------------------------------------------------------------
 
 export async function listUsers(db: PrismaClient) {
-  const [users, leads] = await Promise.all([db.user.findMany({ orderBy: { email: "asc" }, include: { roles: { include: { role: true } } } }), leadDepartments(db)]);
+  const [users, leads, addresses] = await Promise.all([db.user.findMany({ orderBy: { email: "asc" }, include: { roles: { include: { role: true } } } }), leadDepartments(db), savedAddresses(db)]);
   return users.map((u) => ({
     id: u.id, email: u.email, name: u.name, status: u.status, mfaEnabled: !!u.mfaEnabledAt, lastLoginAt: u.lastLoginAt,
-    roles: u.roles.map((r) => r.role.name), leadsDepartments: leads.get(u.id) ?? [],
+    roles: u.roles.map((r) => r.role.name), leadsDepartments: leads.get(u.id) ?? [], addressAs: addresses.get(u.id) ?? null,
   }));
 }
 

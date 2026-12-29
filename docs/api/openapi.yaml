@@ -2442,6 +2442,90 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { description: Rate limited }
+  /sekani/pulse:
+    get:
+      summary: "How the business is doing: each area the caller can open, who is behind, a spoken briefing and the check times"
+      description: "Requires agents.use. Counted from saved records, with no model call. People are listed only for dashboard.read. Also runs a scheduled check that is due and has not run."
+      responses:
+        "200": { description: The pulse }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { description: Rate limited }
+  /sekani/messages:
+    get:
+      summary: "The caller's own messages from Sekani, newest first"
+      description: "Any signed-in user."
+      responses:
+        "200": { description: Up to 20 messages }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /sekani/messages/read:
+    post:
+      summary: "Mark the caller's own Sekani messages as read"
+      description: "Any signed-in user."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string, format: uuid } } } }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /sekani/nudges:
+    post:
+      summary: "Have Sekani message one person about their own overdue or due-today tasks"
+      description: "Requires dashboard.read. Once a day per person, refused when they have nothing overdue or due. Audited."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [userId], properties: { userId: { type: string, format: uuid } } }
+      responses:
+        "201": { description: Sent }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: Nothing to raise, or already messaged today }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /sekani/monitor:
+    put:
+      summary: "Set the times of the scheduled checks, or switch them off for everyone"
+      description: "Requires agents.manage. Nairobi time, Monday to Friday. Audited."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [enabled, startOfDay, dueSoon, endOfDay], properties: { enabled: { type: boolean }, startOfDay: { type: string }, dueSoon: { type: string }, endOfDay: { type: string } } }
+      responses:
+        "200": { description: The saved settings }
+        "400": { description: The times are out of order }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /cron/sekani:
+    get:
+      summary: "Runs the Sekani check that is due"
+      description: "Called by the scheduler with Authorization: Bearer CRON_SECRET. Refused without it."
+      security: []
+      responses:
+        "200": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /users/{id}/address:
+    put:
+      summary: "Set how Sekani addresses someone: sir, miss or by name"
+      description: "Requires users.manage. Audited."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [addressAs], properties: { addressAs: { type: string, nullable: true, enum: [SIR, MISS, NAME] } } }
+      responses:
+        "204": { description: Saved }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: No such user }
+        "422": { $ref: "#/components/responses/Invalid" }
   /voice/transcribe:
     post:
       summary: "Speech to text. The audio is passed to OpenAI and not stored"

@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/client/api";
 
-type UserRow = { id: string; email: string; name: string | null; status: string; mfaEnabled: boolean; lastLoginAt: string | null; roles: string[]; leadsDepartments: string[] };
+type UserRow = { id: string; email: string; name: string | null; status: string; mfaEnabled: boolean; lastLoginAt: string | null; roles: string[]; leadsDepartments: string[]; addressAs: "SIR" | "MISS" | "NAME" | null };
 type Pending = { id: string; email: string; purpose: string; expiresAt: string };
 
 function RoleChoices({ roles, selected }: { roles: string[]; selected?: string[] }) {
@@ -177,6 +177,9 @@ export function UsersAdmin({ currentUserId, users, roles, pending, departments }
                         </form>
                       </DialogContent>
                     </Dialog>
+                    <select aria-label={`How Sekani addresses ${u.email}`} value={u.addressAs ?? ""} onChange={(event) => { const addressAs = event.target.value || null; void run(() => api(`/api/v1/users/${u.id}/address`, { method: "PUT", body: { addressAs } })); }} className="h-7 rounded-md border border-input bg-background px-2 text-xs">
+                      <option value="">Address: not set</option><option value="SIR">Address: sir</option><option value="MISS">Address: miss</option><option value="NAME">Address: by name</option>
+                    </select>
                     {u.id !== currentUserId && u.status === "ACTIVE" && <Button variant="outline" size="sm" onClick={() => run(() => api(`/api/v1/users/${u.id}/status`, { method: "PUT", body: { status: "SUSPENDED" } }))}>Suspend</Button>}
                     {u.id !== currentUserId && u.status === "SUSPENDED" && <Button variant="outline" size="sm" onClick={() => run(() => api(`/api/v1/users/${u.id}/status`, { method: "PUT", body: { status: "ACTIVE" } }))}>Reactivate</Button>}
                     {u.status === "ACTIVE" && u.id !== currentUserId && (

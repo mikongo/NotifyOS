@@ -4,6 +4,7 @@
 @import "./theme.css";
 @import "./chart-theme.css";
 @import "./sekani-welcome.css";
+@import "./sekani-console.css";
 
 /* The sign-in photo layout, for any screen on its side. Upright screens get the phone layout. */
 @custom-variant wide (@media (min-width: 700px) and (orientation: landscape));

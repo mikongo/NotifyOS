@@ -74,6 +74,7 @@ export const functionCalls = (response: ModelResponse) => response.output.filter
 
 export const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe";
 export const SPEECH_MODEL = "gpt-4o-mini-tts";
+const SPEECH_STYLE = "Speak as a calm, confident leader: clear, warm and direct, at an even pace.";
 export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 export const MAX_SPEECH_CHARS = 4000;
 const AUDIO_TYPES: Record<string, string> = { "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/mpeg": "mp3", "audio/wav": "wav" };
@@ -103,7 +104,7 @@ export async function speakText(text: string, fetcher: typeof fetch = fetch) {
   const response = await send("/audio/speech", "speech", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: SPEECH_MODEL, voice: "alloy", input: text.slice(0, MAX_SPEECH_CHARS), response_format: "mp3" }),
+    body: JSON.stringify({ model: SPEECH_MODEL, voice: "alloy", instructions: SPEECH_STYLE, input: text.slice(0, MAX_SPEECH_CHARS), response_format: "mp3" }),
   }, 60000, fetcher);
   return new Uint8Array(await response.arrayBuffer());
 }

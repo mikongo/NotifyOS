@@ -11,6 +11,7 @@ const NEEDS = {
   activity: ["UserSession.id", "User.leadsDepartments"],
   hr: ["ChecklistItem.id", "Asset.id", "AssetAssignment.id"],
   playbooks: ["Playbook.id", "DealPlaybook.id", "DealStage.id", "DealStageFile.stageId", "Document.confidential"],
+  sekani: ["SekaniMessage.dedupeKey", "User.addressAs"],
   fundraising: ["FundingOpportunity.amountSought", "FundingOpportunity.reviewOn", "FundingDraft.documentIds"],
 } as const;
 export type Feature = keyof typeof NEEDS;

@@ -14,6 +14,11 @@ import { dealChecklist, listPlaybooks } from "../../packages/services/src/playbo
 import { createTask, updateTask } from "../../packages/services/src/projects";
 import { databaseReady, forgetReadiness } from "../../packages/services/src/readiness";
 import { createOpportunity } from "../../packages/services/src/sales";
+import { getPreferences, setPreferences } from "../../packages/services/src/preferences";
+import { sekaniCheckIn } from "../../packages/services/src/sekani";
+import { businessPulse, listSekaniMessages, nudgePerson } from "../../packages/services/src/sekani-monitor";
+import { runDueSekaniCheck } from "../../packages/services/src/sekani-schedule";
+import { applyRetention, updateRetentionPolicy } from "../../packages/services/src/settings";
 import { teamBoard } from "../../packages/services/src/team-board";
 import { BEFORE_FEATURE_UPDATE, schemaUpTo } from "../../scripts/migrations-up-to";
 import { assertTestDatabase, makeUser, resetDatabase } from "../support/db";
@@ -94,15 +99,36 @@ describe("before the database update", () => {
     await expect(runAgent(db, boss, { agentKey: "opportunity-scout", message: "Search" })).rejects.toMatchObject({ code: "database_update_needed" });
   });
 
+  it("still lets Sekani judge the business, and sends nothing", async () => {
+    await createTask(db, boss, { title: "Late", assigneeId: member.id, dueDate: new Date(Date.now() - 5 * 86_400_000) });
+    const pulse = await businessPulse(db, boss);
+    expect(pulse).toMatchObject({ ready: false, addressAs: null });
+    expect(pulse.people?.find((person) => person.id === member.id)).toMatchObject({ overdue: 1, messagedToday: false });
+    expect(await sekaniCheckIn(db, boss)).toBeTruthy();
+    expect(await listSekaniMessages(db, boss.id)).toEqual([]);
+    // 08:05 in Nairobi on a Tuesday, when a check is due.
+    expect(await runDueSekaniCheck(db, new Date("2026-12-29T05:05:00Z"))).toEqual({ ran: false });
+    expect(await db.workflowRun.count({ where: { type: "sekani_check" } })).toBe(0);
+    await expect(nudgePerson(db, boss, member.id)).rejects.toMatchObject({ code: "database_update_needed" });
+    expect(await setPreferences(db, boss.id, { emailNotifications: false })).toEqual({ emailNotifications: false, addressAs: null });
+    await expect(setPreferences(db, boss.id, { addressAs: "SIR" })).rejects.toMatchObject({ code: "database_update_needed" });
+    await updateRetentionPolicy(db, boss, { readNotificationsDays: 30 });
+    expect((await applyRetention(db)).notificationsDeleted).toBe(0);
+  });
+
   it("switches everything on once the update has run", async () => {
     migrate("prisma/schema.prisma");
     // Missing parts are looked for again after 30 seconds.
     expect(await databaseReady(db, "activity", Date.now() + 31_000)).toBe(true);
-    for (const feature of ["hr", "playbooks", "fundraising"] as const) expect(await databaseReady(db, feature)).toBe(true);
+    for (const feature of ["hr", "playbooks", "fundraising", "sekani"] as const) expect(await databaseReady(db, feature)).toBe(true);
     expect(await startSession(db, boss.id)).toBeTruthy();
     expect((await listPlaybooks(db, boss)).length).toBeGreaterThan(0);
     await setLeadDepartments(db, boss.id, member.id, ["PROJECT_MANAGER"]);
     expect((await listUsers(db)).find((user) => user.id === member.id)?.leadsDepartments).toEqual(["PROJECT_MANAGER"]);
+    expect(await setPreferences(db, boss.id, { addressAs: "MISS" })).toMatchObject({ addressAs: "MISS" });
+    expect(await getPreferences(db, boss.id)).toMatchObject({ addressAs: "MISS" });
+    await nudgePerson(db, boss, member.id);
+    expect(await listSekaniMessages(db, member.id)).toHaveLength(1);
     const secret = await uploadDocument(db, boss, { ...file(), title: "ID", confidential: true });
     expect(await getDocument(db, boss, secret.id)).toMatchObject({ confidential: true });
     await expect(setApprovedForAi(db, boss, secret.id, true)).rejects.toMatchObject({ code: "conflict" });

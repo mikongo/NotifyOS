@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { AppSidebar } from "@/components/shell/app-sidebar";
+import { WakeListener } from "@/components/sekani/wake-listener";
 import { SekaniDock } from "@/components/shell/sekani-dock";
 import { SekaniWelcome } from "@/components/shell/sekani-welcome";
 import { TopBar } from "@/components/shell/top-bar";
@@ -26,6 +27,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </SidebarInset>
       {visibleKeys.includes("ai") && <SekaniDock />}
       {visibleKeys.includes("ai") && <VoiceAssistant />}
+      {visibleKeys.includes("ai") && <WakeListener />}
       <SekaniWelcome firstName={user.name?.trim().split(/\s+/)[0] || null} canTalk={visibleKeys.includes("ai")} />
     </SidebarProvider>
   );

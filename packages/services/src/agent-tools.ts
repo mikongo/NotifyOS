@@ -22,6 +22,7 @@ import { bookWorkTime } from "./fundraising-planning";
 import { listBoard, moveOpportunity, salesForecast } from "./sales";
 import * as S from "./schemas";
 import { sekaniCheckIn } from "./sekani";
+import { businessPulse, describeNudge, nudgePerson } from "./sekani-monitor";
 import { buildLog, getDeployment, listDeployments, promoteDeployment, redeploy } from "./vercel";
 
 export type ToolContext = {
@@ -134,8 +135,14 @@ export const AGENT_TOOLS: AgentTool[] = [
     } }),
   tool({ name: "my_check_in", description: "The person's check-in: overdue tasks, tasks due today or tomorrow, approvals waiting for them, unread notifications and their last conversation.", level: 1, permission: "agents.use",
     schema: none, run: ({ db, user }) => sekaniCheckIn(db, user) }),
+  tool({ name: "business_pulse", description: "How the business is performing right now: which areas are on track, need watching or are behind and why, and, for directors, which people have overdue tasks. Use it for any question about performance, who is behind, or where to focus.", level: 1, permission: "agents.use",
+    schema: none, run: async ({ db, user }) => { const { areas, onTrack, judged, people } = await businessPulse(db, user); return { areas, onTrack, judged, people }; } }),
 
   // ---- Level 2: internal changes -------------------------------------------------------------------------------
+  tool({ name: "nudge_teammate", description: "Send one person a private message about their own overdue or due-today tasks. Take their id from business_pulse. The message is written from their records, once a day at most.", level: 2, permission: "dashboard.read",
+    schema: z.object({ userId: uuid }).strict(),
+    summarise: (db, args) => describeNudge(db, args.userId),
+    run: ({ db, user }, args) => nudgePerson(db, user, args.userId) }),
   tool({ name: "create_task", description: "Create a task, optionally on a project. It goes to the person asking unless you name someone else.", level: 2, permission: "tasks.write",
     schema: z.object({ title: text(200), description: z.string().trim().max(2000).optional(), projectId: uuid.optional(), assigneeId: uuid.optional(), dueDate: isoDate.optional() }).strict(),
     summarise: async (_db, args) => `Create the task "${args.title}"${args.dueDate ? `, due ${args.dueDate}` : ""}.`,

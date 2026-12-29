@@ -189,6 +189,8 @@ model User {
   emailNotifications Boolean              @default(true)
   /// Departments (role names) this person leads; they are told when a task in one is completed.
   leadsDepartments   String[]             @default([]) @ignore
+  /// How Sekani addresses this person. Null until someone says: it is never guessed from a name.
+  addressAs          AddressAs?           @ignore
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @default(now()) @updatedAt
   roles              UserRole[]
@@ -236,6 +238,8 @@ model User {
   dealStages         DealStage[]          @relation("DealStageCompleter")
   assetsIssued       AssetAssignment[]
   sessions           UserSession[]
+  sekaniMessages     SekaniMessage[]      @relation("SekaniMessageTo")
+  sekaniNudgesSent   SekaniMessage[]      @relation("SekaniMessageFrom")
 }
 
 /// One sign-in. endedAt is set only when the person signs out; a closed browser just stops updating lastSeenAt.
@@ -921,6 +925,38 @@ model AgentMemory {
   createdAt      DateTime @default(now())
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   run            AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+enum AddressAs {
+  SIR
+  MISS
+  NAME
+}
+
+enum SekaniMessageKind {
+  START_OF_DAY
+  DUE_SOON
+  END_OF_DAY
+  NUDGE
+}
+
+/// Something Sekani has to say to one person, waiting on the Sekani page. Only that person can read it.
+model SekaniMessage {
+  id        String            @id @default(uuid()) @db.Uuid
+  userId    String            @db.Uuid
+  kind      SekaniMessageKind
+  title     String
+  body      String
+  /// Carries the day, so a repeated check or a second nudge the same day adds nothing.
+  dedupeKey String            @unique
+  /// Who asked Sekani to send it. Null when a scheduled check did.
+  sentById  String?           @db.Uuid
+  readAt    DateTime?
+  createdAt DateTime          @default(now())
+  user      User              @relation("SekaniMessageTo", fields: [userId], references: [id], onDelete: Cascade)
+  sentBy    User?             @relation("SekaniMessageFrom", fields: [sentById], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
 }
