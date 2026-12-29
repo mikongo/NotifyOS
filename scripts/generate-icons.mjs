@@ -15,7 +15,7 @@ const ICONS = {
   FolderKanban: "folder-with-files", Handshake: "link-round", Heart: "heart", Hourglass: "hourglass", Image: "gallery",
   Info: "info-circle", KeyRound: "key-minimalistic", LayoutDashboard: "widget", Lightbulb: "lightbulb", Loader2: "refresh",
   LogOut: "logout-2", Mail: "letter", Megaphone: "megaphone", MessagesSquare: "dialog-2", Mic: "microphone", Palette: "palette",
-  PanelLeft: "panel-left-close", PanelRightClose: "panel-right-close", Paperclip: "paperclip", PenLine: "pen", Play: "play",
+  PanelLeft: "panel-left-close", PanelRightClose: "panel-right-close", Paperclip: "paperclip", PenLine: "pen", Pause: "pause", Play: "play",
   Plug: "plug-circle", Plus: "add", ScrollText: "bill-list", Search: "magnifier", SendHorizontal: "plain", Send: "plain",
   Settings: "settings", ShieldCheck: "shield-check", Smile: "smile-circle", Square: "stop", Target: "target",
   Trash2: "trash-bin-trash", Trophy: "cup", UserPlus: "user-plus", UserRound: "user-rounded", UsersRound: "users-group-rounded",

@@ -27,6 +27,15 @@ async function asUser(browser: Browser, email: string) {
   return { page, close: () => context.close() };
 }
 
+/** The agents are in the panel at the side of each page. The Sekani page is the command centre. */
+async function openAgents(page: Page) {
+  await page.goto("/tasks");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Open Sekani" }).click({ timeout: 3000 });
+    await expect(page.getByTestId("agent-chat")).toBeVisible({ timeout: 3000 });
+  }).toPass();
+}
+
 async function ask(page: Page, agent: string, message: string) {
   const chat = page.getByTestId("agent-chat");
   await chat.getByLabel("Agent", { exact: true }).selectOption(agent);
@@ -37,7 +46,7 @@ async function ask(page: Page, agent: string, message: string) {
 
 test("a person chats with an agent, and the reply comes from the model", async ({ page }) => {
   await login(page, SALES);
-  await page.goto("/ai");
+  await openAgents(page);
   const chat = await ask(page, "crm", "What is new today?");
   await expect(chat.getByTestId("turn-agent")).toContainText("Stub reply to: What is new today?");
   await page.goto("/ai/runs");
@@ -48,7 +57,7 @@ test("a person chats with an agent, and the reply comes from the model", async (
 
 test("a level 2 action runs for the person, and shows what happened", async ({ page }) => {
   await login(page, SALES);
-  await page.goto("/ai");
+  await openAgents(page);
   const title = `Agent task ${Date.now()}`;
   const chat = await ask(page, "crm", `Please make a task called ${title}`);
   await expect(chat.getByTestId("tool-call").filter({ hasText: "create task" })).toHaveAttribute("data-status", "EXECUTED");
@@ -60,7 +69,7 @@ test("a role without the tool is refused, whatever the agent is asked", async ({
   await login(page, SALES);
   const organisations = await (await page.request.get("/api/v1/organisations")).json();
   const organisation = organisations.data.items?.[0]?.id ?? "7f0c7a1e-1111-4111-8111-111111111111";
-  await page.goto("/ai");
+  await openAgents(page);
   // Another department's agent is neither offered nor reachable.
   await expect(page.getByTestId("agent-chat").getByLabel("Agent", { exact: true }).locator('option[value="finance"]')).toHaveCount(0);
   expect((await page.request.post("/api/v1/agents/finance/runs", { headers: ORIGIN, data: { message: "Hi" } })).status()).toBe(403);
@@ -77,7 +86,7 @@ test("a financial action waits for someone else, and the requester cannot approv
   await setup.close();
   const invoicesFor = () => prisma.invoice.count({ where: { organisationId: organisation.id } });
 
-  await page.goto("/ai");
+  await openAgents(page);
   const chat = await ask(page, "finance", `Create an invoice organisation ${organisation.id}`);
   const pending = chat.getByTestId("tool-call").filter({ hasText: "create draft invoice" });
   await expect(pending).toHaveAttribute("data-status", "AWAITING_APPROVAL");
@@ -123,10 +132,15 @@ test("managers can change an agent and see usage, others cannot", async ({ page 
   expect(restore.status()).toBe(200);
 });
 
-test("roles without agents are refused on the page and the API", async ({ page }) => {
+test("roles without agents get only their messages, and the API refuses the rest", async ({ page }) => {
   await login(page, MEMBER);
+  // The page opens, because Sekani can have a message for anyone, but there is nothing to talk to and no figures.
   await page.goto("/ai");
-  await expect(page).toHaveURL(/\/forbidden/);
+  await expect(page.getByTestId("sekani-console")).toContainText("Nothing new");
+  await expect(page.getByRole("button", { name: "Talk", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("sekani-radar")).toHaveCount(0);
+  expect((await page.request.get("/api/v1/sekani/pulse")).status()).toBe(403);
+  expect((await page.request.post("/api/v1/sekani/nudges", { headers: ORIGIN, data: { userId: crypto.randomUUID() } })).status()).toBe(403);
   expect((await page.request.post("/api/v1/agents/crm/runs", { headers: ORIGIN, data: { message: "Hi" } })).status()).toBe(403);
   expect((await page.request.get("/api/v1/agents")).status()).toBe(403);
   const speak = await page.request.post("/api/v1/voice/speak", { headers: ORIGIN, data: { text: "Hi" } });
@@ -251,7 +265,7 @@ test("the Deployments agent reads a failed build, and a redeploy waits for someo
   const redeploys = async () => (await (await fetch("http://localhost:3199/vercel/redeploys")).json()).count as number;
   const before = await redeploys();
   await login(page, ADMIN);
-  await page.goto("/ai");
+  await openAgents(page);
   const chat = await ask(page, "deployments", "Why did the build fail?");
   await expect(chat.getByTestId("turn-agent")).toContainText("network timeout");
   await expect(chat.getByTestId("turn-agent")).not.toContainText("sk-proj-");
@@ -274,4 +288,78 @@ test("the Deployments agent reads a failed build, and a redeploy waits for someo
   await expect(row).toHaveCount(0);
   await founder.close();
   await expect.poll(redeploys).toBe(before + 1);
+});
+
+test.describe("the Sekani command centre", () => {
+  test("a director sees who is behind, calls them out, and that person hears it on their page", async ({ page, browser }) => {
+    const member = await prisma.user.findUniqueOrThrow({ where: { email: MEMBER } });
+    await prisma.sekaniMessage.deleteMany({ where: { userId: member.id } });
+    const title = `Late work ${Date.now()}`;
+    const task = await prisma.task.create({ data: { title, assigneeId: member.id, dueDate: new Date(Date.now() - 5 * 86_400_000) } });
+    await login(page, "shell-founder@notify.test");
+    await page.goto("/ai");
+    await expect(page.getByTestId("sekani-area-team")).toBeVisible();
+    await page.getByTestId("sekani-address").getByRole("button", { name: "Miss", exact: true }).click();
+    await expect(page.getByTestId("sekani-address")).toHaveCount(0);
+    const row = page.getByTestId("sekani-person").filter({ hasText: MEMBER });
+    await row.getByRole("button", { name: `Call out ${MEMBER}` }).click();
+    expect(await prisma.sekaniMessage.count({ where: { userId: member.id, kind: "NUDGE" } })).toBe(0);
+    await row.getByRole("button", { name: `Send ${MEMBER} the message` }).click();
+    await expect(row).toContainText("Messaged today");
+    await page.getByRole("button", { name: "Brief me" }).click();
+    await expect(page.getByTestId("sekani-transcript")).toContainText(/Good (morning|afternoon|evening), miss\./);
+
+    const other = await asUser(browser, MEMBER);
+    await other.page.getByRole("button", { name: /Notifications, \d+ unread/ }).click();
+    await other.page.getByRole("link", { name: /Sekani has a message for you/ }).first().click();
+    const message = other.page.getByTestId("sekani-message").filter({ hasText: "Your tasks need attention" });
+    await message.getByRole("button", { name: "Read it" }).click();
+    await expect(other.page.getByTestId("sekani-transcript")).toContainText(title);
+    await expect(message).toHaveCount(0);
+    await other.close();
+    await prisma.task.delete({ where: { id: task.id } });
+  });
+
+  test("talking shows each state, and pausing stops it and is remembered", async ({ page }) => {
+    await login(page, SALES);
+    await page.goto("/ai");
+    const status = page.getByTestId("sekani-status");
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await expect(status).toContainText("Listening");
+    await expect(page.getByTestId("sekani-globe")).toHaveAttribute("data-phase", "listening");
+    await page.getByRole("button", { name: "Finish" }).click();
+    const transcript = page.getByTestId("sekani-transcript");
+    await expect(transcript).toContainText("Please create a task called Voice task");
+    await expect(transcript.getByTestId("tool-call")).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
+    // The stub's reply holds a long unbroken id. The panel hides what spills out, so its own width is what counts.
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.getByTestId("sekani-console").evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBe(0);
+    await page.setViewportSize(viewport);
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(status).toHaveText("Paused");
+    await expect(page.getByRole("button", { name: "Talk", exact: true })).toBeDisabled();
+    await page.reload();
+    await expect(status).toHaveText("Paused");
+    await page.getByRole("button", { name: "Resume" }).click();
+    await page.getByLabel("Ask Sekani").fill("How are we doing?");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(transcript).toContainText("Stub reply to: How are we doing?");
+  });
+
+  test("Hi Sekani works from another page once switched on", async ({ page }) => {
+    await page.addInitScript(() => {
+      // Chromium in tests has no speech service, so this stands in for it.
+      class Fake { onresult: ((e: unknown) => void) | null = null; onend: (() => void) | null = null; start() { (window as unknown as { heard: Fake }).heard = this; } abort() { this.onend?.(); } }
+      Object.assign(window, { SpeechRecognition: Fake, webkitSpeechRecognition: Fake });
+    });
+    await login(page, SALES);
+    await page.goto("/ai");
+    await page.getByLabel(/Answer to/).check();
+    await page.goto("/crm/organisations");
+    await page.waitForFunction(() => "heard" in window);
+    await page.evaluate(() => (window as unknown as { heard: { onresult: (e: unknown) => void } }).heard.onresult({ resultIndex: 0, results: [[{ transcript: "hi Sekani" }]] }));
+    await expect(page).toHaveURL(/\/ai$/);
+    await expect(page.getByTestId("sekani-status")).toContainText("Listening");
+  });
 });

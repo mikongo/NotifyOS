@@ -3,7 +3,7 @@ import { getPreferences, setPreferences } from "@services/preferences";
 import { secured } from "@/lib/server/api";
 import { db } from "@/lib/server/db";
 
-const body = z.object({ emailNotifications: z.boolean() }).strict();
+const body = z.object({ emailNotifications: z.boolean().optional(), addressAs: z.enum(["SIR", "MISS", "NAME"]).nullable().optional() }).strict();
 
 export const GET = secured({ permission: "authenticated" }, async ({ user }) => getPreferences(db, user.id));
 

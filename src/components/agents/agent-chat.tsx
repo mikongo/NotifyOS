@@ -33,8 +33,6 @@ export type Draft = { message: string; agentKey?: string };
 
 type Props = {
   initialAgent?: string;
-  /** Shows the list of chats beside the conversation on wide screens. */
-  contacts?: boolean;
   headerEnd?: ReactNode;
   /** The agents to offer, when a page has its own set. Those the server has not enabled show as not connected. */
   roster?: RosterAgent[];
@@ -44,7 +42,7 @@ type Props = {
 };
 
 /** A conversation with one agent. Every reply comes from the server, so a failure shows as a failure and never as an answer. */
-export function AgentChat({ initialAgent = "guide", contacts = false, headerEnd, roster, banner, intro, draft }: Props) {
+export function AgentChat({ initialAgent = "guide", headerEnd, roster, banner, intro, draft }: Props) {
   const id = useId();
   const pathname = usePathname();
   const [data, setData] = useState<AgentsResponse | null>(null);
@@ -170,13 +168,6 @@ export function AgentChat({ initialAgent = "guide", contacts = false, headerEnd,
 
   return (
     <div className="flex min-h-0 flex-1" data-testid="agent-chat">
-      {contacts && (
-        <div className="hidden w-72 shrink-0 flex-col border-r bg-card md:flex">
-          <h2 className="border-b bg-muted px-4 py-[1.1rem] text-base font-semibold">Chats</h2>
-          {list}
-        </div>
-      )}
-
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-3 border-b bg-muted px-3 py-2">
           <SekaniMark className="size-10" />
@@ -188,7 +179,7 @@ export function AgentChat({ initialAgent = "guide", contacts = false, headerEnd,
               {offered.length === 0 && <option value={agentKey}>Loading...</option>}
             </select>
           </div>
-          <Button type="button" variant="ghost" size="icon" className={cn("rounded-full", contacts && "md:hidden")} aria-label={picking ? "Back to the chat" : "Choose an agent"} aria-expanded={picking} onClick={() => setPicking(!picking)}>
+          <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label={picking ? "Back to the chat" : "Choose an agent"} aria-expanded={picking} onClick={() => setPicking(!picking)}>
             {picking ? <ArrowLeft className="size-5" /> : <MessagesSquare className="size-5" />}
           </Button>
           {headerEnd}

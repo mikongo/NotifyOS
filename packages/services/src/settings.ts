@@ -105,7 +105,9 @@ export async function applyRetention(db: PrismaClient, now = new Date()): Promis
 
   if (policy.readNotificationsDays !== null) {
     const { count } = await db.notification.deleteMany({ where: { readAt: { not: null, lt: cutoff(policy.readNotificationsDays) } } });
-    result.notificationsDeleted = count;
+    // What Sekani told someone is a notification too, only longer.
+    const messages = await db.sekaniMessage.deleteMany({ where: { readAt: { not: null, lt: cutoff(policy.readNotificationsDays) } } });
+    result.notificationsDeleted = count + messages.count;
   }
 
   if (policy.agentConversationDays !== null) {

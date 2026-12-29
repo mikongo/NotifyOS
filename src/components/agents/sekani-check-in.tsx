@@ -6,7 +6,7 @@ import { api } from "@/lib/client/api";
 type CheckInTask = { id: string; title: string; dueDate: string; project: string | null; when?: "today" | "tomorrow" };
 export type CheckIn = {
   greeting: string;
-  firstName: string | null;
+  address: string | null;
   overdue: CheckInTask[];
   overdueCount: number;
   dueSoon: CheckInTask[];
@@ -54,7 +54,7 @@ export function SekaniCheckIn({ onSuggest, disabled }: { onSuggest: (text: strin
           {failed && <p>Hi, I&apos;m Sekani. Ask for a briefing, or about any part of Notify OS.</p>}
           {checkIn && (
             <>
-              <p className="font-medium">{checkIn.greeting}{checkIn.firstName ? `, ${checkIn.firstName}` : ""}. I&apos;m Sekani.</p>
+              <p className="font-medium">{checkIn.greeting}{checkIn.address ? `, ${checkIn.address}` : ""}. I&apos;m Sekani.</p>
               {lines.map((line) => <p key={line}>{line}</p>)}
             </>
           )}

@@ -1,0 +1,12 @@
+import { runDueSekaniCheck } from "@services/sekani-schedule";
+import { publicRoute } from "@/lib/server/api";
+import { requireCronSecret } from "@/lib/server/cron";
+import { db } from "@/lib/server/db";
+
+export const maxDuration = 60;
+
+/** Called three times a day by the scheduler in vercel.json. It runs whichever check is due, once. */
+export const GET = publicRoute({ bucket: "cron-sekani", rateLimit: { limit: 20, windowSeconds: 900 } }, async ({ req }) => {
+  requireCronSecret(req);
+  return runDueSekaniCheck(db);
+});

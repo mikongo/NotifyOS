@@ -1,6 +1,7 @@
 import { approvalsVisibleTo } from "./approvals";
 import type { PrismaClient } from "@prisma/client";
 import { hasPermission, type AuthUser } from "./rbac";
+import { addressWord, firstNameOf, greeting, nairobiIsoDay } from "./sekani-voice";
 import { REMOVED_TEXT } from "./settings";
 
 /**
@@ -8,22 +9,15 @@ import { REMOVED_TEXT } from "./settings";
  * and what they last talked about. Built from the database, not the model, so it is instant, free and exact.
  */
 
-const nairobi = (when: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", ...options }).format(when);
-const isoDay = (when: Date) => nairobi(when, { year: "numeric", month: "2-digit", day: "2-digit" });
-
-function greeting(now: Date) {
-  const hour = Number(nairobi(now, { hour: "2-digit", hourCycle: "h23" }));
-  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-}
-
 /** Task due dates are stored as midnight UTC on the day, so their day is the UTC date. */
 const dueDay = (due: Date) => due.toISOString().slice(0, 10);
 
 export async function sekaniCheckIn(db: PrismaClient, user: AuthUser, now = new Date()) {
-  const today = isoDay(now);
-  const tomorrow = isoDay(new Date(now.getTime() + 86400000));
-  const profile = await db.user.findUnique({ where: { id: user.id }, select: { name: true } });
-  const firstName = profile?.name?.trim().split(/\s+/)[0] || null;
+  const today = nairobiIsoDay(now);
+  const tomorrow = nairobiIsoDay(new Date(now.getTime() + 86400000));
+  const profile = await db.user.findUnique({ where: { id: user.id }, select: { name: true, addressAs: true } });
+  const firstName = firstNameOf(profile?.name);
+  const address = profile && addressWord(profile);
 
   const tasks = hasPermission(user, "tasks.read")
     ? await db.task.findMany({
@@ -59,5 +53,5 @@ export async function sekaniCheckIn(db: PrismaClient, user: AuthUser, now = new 
     ...(approvalsWaiting ? ["What is waiting for my approval?"] : []),
   ].slice(0, 4);
 
-  return { greeting: greeting(now), firstName, today, overdue: overdue.slice(0, 5), overdueCount: overdue.length, dueSoon: dueSoon.slice(0, 5), approvalsWaiting, unreadNotifications, lastConversation, suggestions };
+  return { greeting: greeting(now), firstName, address, today, overdue: overdue.slice(0, 5), overdueCount: overdue.length, dueSoon: dueSoon.slice(0, 5), approvalsWaiting, unreadNotifications, lastConversation, suggestions };
 }

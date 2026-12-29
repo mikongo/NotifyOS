@@ -40,4 +40,8 @@ Done: Phases 1-8 (see docs/architecture/backend.md). Existing, tested: accountin
 - Fundraising agents never choose, approve or submit: pursuing, approving one exact version (owner only) and recording a submission are people's actions in fundraising.ts. A new draft ends the approval.
 - The Supervisor board (team-board.ts) shows only counts from saved records. "Pause all" is enforced in agent-runner.ts and the marketing MCP, not just on screen.
 - Fundraising autopilot (fundraising-planning.ts) only reminds and searches, as the person who switched it on. The cron route runs only with CRON_SECRET. Work blocks go on the owner's calendar, all of them or none.
+- Sekani's judgements (sekani-monitor.ts) are counted from saved records by written rules, never by a model. No records means "unknown", never "on track". People are judged only on their own tasks, never HR data.
+- What Sekani tells someone is private: notifications and emails say only that there is a message. Any role can open /ai for its own messages; agents.use gates the rest.
+- Sekani says sir or miss only from User.addressAs, which a person or an admin sets. Never infer it from a name.
+- "Hi Sekani" is off until the person switches it on, and only listens while the tab is in front.
 - Social posting goes through social.ts: a person with marketing.approve, the exact approved versions, once only. Agents get no posting tool.

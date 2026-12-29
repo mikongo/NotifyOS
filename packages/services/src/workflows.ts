@@ -8,6 +8,7 @@ import { formatMoney } from "./money";
 import { notify } from "./notifications";
 import { openAiConfigured } from "./openai";
 import { hasPermission, type AuthUser } from "./rbac";
+import { sendCheckMessages, type CheckSlot } from "./sekani-monitor";
 import { emitWorkflow } from "./workflow-events";
 
 type Tx = Prisma.TransactionClient;
@@ -108,6 +109,10 @@ export const WORKFLOW_HANDLERS: Record<string, WorkflowHandler> = {
       const notified = await notifyAll(tx, partner.ownerId ? [partner.ownerId] : await usersWithPermission(tx, "partnerships.write"), { title: "Partner follow-up due", body: `${partner.name} was due a follow-up on ${date(partner.nextFollowUpAt)}.`, href: `/partnerships/${partner.id}` });
       return { notified };
     },
+  },
+  sekani_check: {
+    label: "Sekani check",
+    run: (tx, payload: { slot: CheckSlot; day: string }, _prepared, now) => sendCheckMessages(tx, payload, now),
   },
   weekly_report: {
     label: "Weekly executive report",

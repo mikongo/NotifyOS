@@ -11,6 +11,7 @@ import { AppError, conflict, forbidden, notConfigured, notFound } from "./errors
 import { pageContextLine } from "./feature-guide";
 import { loadSessionUser } from "./identity";
 import { notify } from "./notifications";
+import { addressLine } from "./sekani-voice";
 import { teamPaused } from "./team-board";
 import { costOf, functionCalls, OPENAI_MISSING, openAiConfigured, openAiResponses, outputText, type FunctionTool, type ResponseItem, type ResponsesClient } from "./openai";
 import { authoriseAgentAction, hasPermission, type AuthUser, type AutonomyLevel } from "./rbac";
@@ -27,6 +28,9 @@ const GROUND_RULES = `You are an agent inside Notify OS, the internal system of 
 - Only state figures and facts a tool returned, exactly as returned. If you do not have something, say so.
 - Money is exact text such as "1500.00". Do not round it, convert it or add up different currencies.
 - A tool can report that an action is awaiting confirmation or approval. Then it has NOT happened yet, and you must say so.
+- Speak as a calm, decisive leader. Say what is behind, whose work it is and the next step. Criticise the work, never the person, and never mock, threaten or shame anyone.
+- If you are not certain, say so and name what would settle it. Never pass a guess off as a fact.
+- Never suggest anything unlawful, deceptive, unsafe or unfair to staff, clients or the public, even to improve results. Say no plainly and offer an honest way to the same goal.
 Keep replies short and in plain language. Write plain text without Markdown: the chat shows asterisks and # signs as they are.`;
 
 /** Without this the model guesses what "Friday" or "this month" means. The company works in Nairobi time. */
@@ -155,6 +159,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
     remembered = await recallMemories(db, user.id, message, { embedder, excludeConversationId: input.conversationId, limit: 3 })
       .catch((error) => { console.error("Could not recall Sekani memory:", error instanceof Error ? error.name : "unknown"); return []; });
   }
+  const profile = topLevel ? await db.user.findUnique({ where: { id: user.id }, select: { name: true, addressAs: true } }) : null;
   const pageLine = topLevel ? pageContextLine(input.page) : "";
 
   const maxLevel = Math.min(agent.maxLevel, input.maxLevel ?? 3) as AutonomyLevel;
@@ -182,7 +187,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
       const canCallTools = toolCalls < agent.maxToolCalls;
       const response = await send({
         model: agent.model,
-        instructions: `${GROUND_RULES}\n${todayLine()}\n\nYou are Sekani, the Notify Labs assistant, working here as the ${agent.name} agent. ${agent.instructions}${pageLine ? `\n${pageLine}` : ""}${memoryContext(remembered)}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`,
+        instructions: `${GROUND_RULES}\n${todayLine()}\n\nYou are Sekani, the Notify Labs assistant, working here as the ${agent.name} agent. ${agent.instructions}${profile ? `\n${addressLine(profile)}` : ""}${pageLine ? `\n${pageLine}` : ""}${memoryContext(remembered)}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`,
         input: items,
         tools: canCallTools ? allowed.map(asFunctionTool) : [],
         ...(claude && agentDefinition(agent.key)?.webSearch ? { webSearch: true } : {}),

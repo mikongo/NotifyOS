@@ -69,6 +69,18 @@
   --chat-out: #d3f3e4;
   --chat-action: #0a776d;
 
+  /* The Sekani command centre */
+  --hud-bg: #0d2224;
+  --hud-panel: #132d30;
+  --hud-line: #2b5257;
+  --hud-text: #f5f8f7;
+  --hud-muted: #a5c1c1;
+  --hud-glow: #daf5f6;
+  --hud-core: #1c9a8d;
+  --hud-good: #5fd3b4;
+  --hud-watch: #ffcb52;
+  --hud-behind: #ff8f7d;
+
   /* Chart series */
   --chart-1: #113337;
   --chart-2: #0c9185;
