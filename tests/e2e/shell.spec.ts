@@ -110,7 +110,8 @@ test("a role change produces a notification that can be read", async ({ browser 
   const memberContext = await browser.newContext({ baseURL: "http://localhost:3101" });
   const member = await memberContext.newPage();
   await login(member, "shell-member@notify.test");
-  await expect(member.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
+  // Sekani's timed checks may have written to them too, depending on the time of day, so the count is not fixed.
+  await expect(member.getByRole("button", { name: /^Notifications, \d+ unread$/ })).toBeVisible();
   await member.getByRole("button", { name: /Notifications/ }).click();
   await expect(member.getByText("Your roles changed")).toBeVisible();
   await member.getByRole("button", { name: "Mark all read" }).click();
