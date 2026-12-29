@@ -74,7 +74,7 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
         <PeriodSwitch options={PERIODS.map((p) => ({ href: `/finance?period=${p.key}`, label: p.label, active: p.key === period.key }))} />
       </div>
 
-      <div className="grid gap-[14px] sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-[14px] lg:grid-cols-3">
         {cards.map((item) => (
           <Link key={item.label} href={item.href} className={card}>
             <MetricCard tone={item.tone} label={item.label} value={<Money amount={item.amount} testId={item.testId} />} note={item.note} />

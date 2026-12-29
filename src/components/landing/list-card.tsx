@@ -10,13 +10,13 @@ export function ShortList({ rows, empty }: { rows: { key: string; title: string;
   return (
     <ul className="divide-y">
       {rows.map((row, index) => (
-        <li key={row.key} className="flex items-center gap-3 py-2.5 text-sm">
+        <li key={row.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm sm:flex-nowrap">
           {row.mark && <span aria-hidden className={`flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${MARKS[index % MARKS.length]}`}>{row.title.slice(0, 2).toUpperCase()}</span>}
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-1 basis-32">
             {row.href ? <Link href={row.href} className="font-medium underline-offset-2 hover:underline">{row.title}</Link> : <span className="font-medium">{row.title}</span>}
             {row.note && <span className="block text-xs text-muted-foreground">{row.note}</span>}
           </span>
-          {row.end && <span className="whitespace-nowrap">{row.end}</span>}
+          {row.end && <span className="ml-auto whitespace-nowrap">{row.end}</span>}
         </li>
       ))}
     </ul>

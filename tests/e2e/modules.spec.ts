@@ -178,6 +178,7 @@ test.describe.serial("marketing and partnerships", () => {
     const row = writer.page.getByTestId("content-Approval post");
     await row.getByRole("button", { name: "Send for approval" }).click();
     await dialog(writer.page).getByLabel("Final text").fill("We open on Friday.");
+    await dialog(writer.page).getByLabel("Files to post by hand").fill("https://drive.example.test/launch-video\njavascript:alert(1)");
     await dialog(writer.page).getByRole("button", { name: "Send for approval" }).click();
     await expect(row).toContainText("Waiting for approval");
 
@@ -197,6 +198,14 @@ test.describe.serial("marketing and partnerships", () => {
     await writer.page.reload();
     await expect(row).toContainText("Scheduled");
     await expect(row).toContainText("Approved by shell-founder@notify.test");
+
+    await row.getByRole("link", { name: "View Approval post" }).click();
+    const post = writer.page.getByRole("article");
+    await expect(post).toContainText("We open on Friday.");
+    await expect(post.getByRole("link", { name: "https://drive.example.test/launch-video" })).toHaveAttribute("href", "https://drive.example.test/launch-video");
+    // Only an https address is ever a link.
+    await expect(post).toContainText("javascript:alert(1)");
+    await expect(post.getByRole("link", { name: /javascript/ })).toHaveCount(0);
     await writer.context.close();
   });
 
@@ -242,6 +251,30 @@ test.describe.serial("marketing and partnerships", () => {
     await card.getByRole("button", { name: "Turn it off" }).click();
     await expect(card.getByRole("button", { name: "Generate key" })).toBeVisible();
     expect((await listTools(key)).status).toBe(401);
+  });
+
+  test("an admin connects the Marketing project without the token ever coming back", async ({ page }) => {
+    await login(page, ADMIN);
+    await page.goto("/admin/integrations");
+    const card = page.getByTestId("integration-marketing-project");
+    await expect(card).toContainText("Not set");
+    await card.getByRole("button", { name: "Edit" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Project address").fill("https://github.com/example/marketing");
+    await dialog.getByLabel("GitHub access token").fill("token-only-for-this-test");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(card).toContainText("Set up");
+    expect(await page.content()).not.toContain("token-only-for-this-test");
+    await card.getByRole("button", { name: "Edit" }).click();
+    await expect(dialog.getByLabel("Project address")).toHaveValue("https://github.com/example/marketing");
+    await expect(dialog.getByLabel("GitHub access token")).toHaveValue("");
+    await dialog.getByRole("button", { name: "Remove" }).first().click();
+    await dialog.getByRole("button", { name: "Remove" }).first().click();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(card).toContainText("Not set");
   });
 
   test("partners track agreements and follow-ups", async ({ page }) => {
