@@ -1,3 +1,4 @@
+import { googleFormStatus } from "@services/google-form";
 import { refreshConfig } from "@services/integration-config";
 import { integrationStatuses } from "@services/integrations";
 import { marketingAgentsStatus } from "@services/marketing-team";
@@ -7,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
+import { GoogleFormCard } from "./google-form-card";
 import { InstagramConnect } from "./instagram-connect";
 import { IntegrationEditor, TestEmail } from "./integration-editor";
 import { MarketingAgentsCard } from "./marketing-agents-card";
@@ -60,6 +62,7 @@ export default async function IntegrationsPage() {
             </CardContent>
           </Card>
         ))}
+        <GoogleFormCard status={await googleFormStatus(db)} address={`${base || "<your address>"}/api/v1/webhooks/google-form`} />
         <MarketingAgentsCard status={await marketingAgentsStatus(db)} />
       </div>
     </section>

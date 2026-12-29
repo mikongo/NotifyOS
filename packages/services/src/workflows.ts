@@ -55,6 +55,21 @@ export const WORKFLOW_HANDLERS: Record<string, WorkflowHandler> = {
       return { activityId: activity?.id ?? null, notified };
     },
   },
+  form_response: {
+    label: "Form response from someone in the CRM",
+    async run(tx, payload: { activityId: string }) {
+      const owner = { select: { id: true, status: true } } as const;
+      const activity = await tx.activity.findUnique({ where: { id: payload.activityId }, include: { lead: { select: { name: true, owner } }, contact: { select: { name: true } }, organisation: { select: { owner } } } });
+      if (!activity) return { skipped: "Response no longer exists" };
+      const owners = [activity.lead?.owner, activity.organisation?.owner].filter((person) => person?.status === "ACTIVE").map((person) => person!.id);
+      const name = activity.contact?.name ?? activity.lead?.name ?? "Someone in the CRM";
+      const notified = await notifyAll(tx, owners.length ? owners : await usersWithPermission(tx, "crm.write"), {
+        title: "Google Form response", body: `${name} is already in the CRM and sent a form response. A follow-up with the answers is due tomorrow.`,
+        href: activity.organisationId ? `/crm/organisations/${activity.organisationId}` : `/crm/leads?q=${encodeURIComponent(name)}`,
+      });
+      return { notified };
+    },
+  },
   opportunity_won: {
     label: "Opportunity won",
     async run(tx, payload: { opportunityId: string }, _prepared, now) {

@@ -1115,6 +1115,36 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "502": { description: Paystack could not confirm yet; it will retry }
         "503": { $ref: "#/components/responses/NotConfigured" }
+  /webhooks/google-form:
+    post:
+      summary: "Responses to the public Google Form. Public, and authenticated by the x-notify-signature HMAC-SHA256 (hex) over the raw body"
+      description: "Creates a lead, or adds a follow-up to the open lead or contact with the same email or phone. A repeat does nothing. A body of type test checks the key and saves nothing."
+      security: []
+      parameters: [{ name: x-notify-signature, in: header, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [response, test] }
+                responseId: { type: string, description: "Google's id for the response. Required for a response" }
+                submittedAt: { type: string, format: date-time }
+                answers:
+                  type: array
+                  maxItems: 100
+                  description: "Required for a response"
+                  items: { type: object, required: [itemId, question, answer], properties: { itemId: { type: string }, question: { type: string }, answer: { description: "Text, or a list of chosen options" } } }
+      responses:
+        "200": { description: "status is created, matched, updated, duplicate or test" }
+        "400": { description: Not valid JSON }
+        "401": { description: The signature does not match }
+        "413": { description: Body over 400,000 characters }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NotConfigured" }
   /webhooks/mpesa/{token}:
     post:
       summary: "M-Pesa STK callbacks. Public. Daraja signs nothing, so the address holds a secret and the result is confirmed by querying Daraja"
@@ -1837,6 +1867,29 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Invalid" }
+  /integrations/google-form:
+    get:
+      summary: "Whether the Google Form connection is on, and what it has received. Never the key"
+      description: "Requires integrations.manage."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: "Make or replace the key. It is returned once"
+      description: "Requires integrations.manage."
+      responses:
+        "201": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      summary: "Turn the connection off"
+      description: "Requires integrations.manage."
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /integrations/marketing-agents:
     get:
       summary: "Whether the marketing agents key is on, and when it was last used. Never the key"

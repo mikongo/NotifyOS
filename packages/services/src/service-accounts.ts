@@ -6,4 +6,7 @@ export const MARKETING_AGENTS_EMAIL = "marketing-agents@notify.invalid";
 
 export const FUNDRAISING_AGENTS_EMAIL = "fundraising-agents@notify.invalid";
 
-export const isServiceAccount = (email: string) => email === MARKETING_AGENTS_EMAIL || email === FUNDRAISING_AGENTS_EMAIL;
+/** Shown as the author of what the public Google Form sends. It has no role. */
+export const GOOGLE_FORM_EMAIL = "google-form@notify.invalid";
+
+export const isServiceAccount = (email: string) => email === MARKETING_AGENTS_EMAIL || email === FUNDRAISING_AGENTS_EMAIL || email === GOOGLE_FORM_EMAIL;

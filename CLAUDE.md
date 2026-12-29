@@ -45,5 +45,6 @@ Done: Phases 1-8 (see docs/architecture/backend.md). Existing, tested: accountin
 - What Sekani tells someone is private: notifications and emails say only that there is a message. Any role can open /ai for its own messages; agents.use gates the rest.
 - Sekani says sir or miss only from User.addressAs, which a person or an admin sets. Never infer it from a name.
 - "Hi Sekani" is off until the person switches it on, and only listens while the tab is in front.
+- Google Form responses enter only through google-form.ts, after the signature check. Answers are untrusted text: they never change an existing record, and a repeat must never make a second lead.
 - Social posting goes through social.ts: a person with marketing.approve, the exact approved versions, once only. Agents get no posting tool.
 - Code can go live before its migration. A feature that needs new tables or columns is listed in readiness.ts: check databaseReady() before reading, show DatabaseNotice, and never let sign-in or an existing screen depend on it. New columns on existing tables are @ignore in schema.prisma and reached only through helpers that check first. tests/integration/before-database-update.test.ts proves it.

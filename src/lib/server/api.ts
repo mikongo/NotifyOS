@@ -131,9 +131,10 @@ export function secured<B extends ZodTypeAny | undefined = undefined, Q extends 
 }
 
 /** The exact bytes of a provider's message, which is what its signature covers. Far larger than any real one is refused. */
-export async function webhookBody(req: NextRequest) {
+export async function webhookBody(req: NextRequest, limit = 1_000_000) {
+  if (Number(req.headers.get("content-length")) > limit) throw new AppError("too_large", 413, "Body is too large");
   const text = await req.text();
-  if (text.length > 1_000_000) throw new AppError("too_large", 413, "Body is too large");
+  if (text.length > limit) throw new AppError("too_large", 413, "Body is too large");
   return text;
 }
 

@@ -8,6 +8,7 @@ import { titleCase } from "@/lib/format";
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { ConvertLead, LeadStatusSelect, NewLead } from "../crm-forms";
+import { LeadDetails } from "./lead-details";
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   const user = await requireUser("crm.read");
@@ -50,7 +51,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                     ? <Badge variant={row.status === "CONVERTED" ? "default" : "outline"}>{titleCase(row.status)}</Badge>
                     : <LeadStatusSelect id={row.id} status={row.status} />}
                 </TableCell>
-                <TableCell>
+                <TableCell className="space-x-2">
+                  <LeadDetails id={row.id} name={row.name} notes={row.notes} />
                   {canConvert && !["CONVERTED", "DISQUALIFIED"].includes(row.status) && (
                     <ConvertLead lead={{ id: row.id, name: row.name, company: row.company }} organisations={organisationChoices} currencies={currencyCodes} />
                   )}

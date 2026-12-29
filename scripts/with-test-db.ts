@@ -51,7 +51,8 @@ async function main() {
     }
     dataDir = mkdtempSync(path.join(os.tmpdir(), "notify-os-testdb-"));
     const password = randomBytes(16).toString("hex");
-    pg = new EmbeddedPostgres({ databaseDir: dataDir, user: "postgres", password, port: PORT, persistent: false, onLog: () => {}, onError: () => {} });
+    // Like the live database. Windows would otherwise choose an older encoding that refuses emoji.
+    pg = new EmbeddedPostgres({ databaseDir: dataDir, user: "postgres", password, port: PORT, persistent: false, initdbFlags: ["--encoding=UTF8"], onLog: () => {}, onError: () => {} });
     await pg.initialise();
     await pg.start();
     await pg.createDatabase(DB_NAME);

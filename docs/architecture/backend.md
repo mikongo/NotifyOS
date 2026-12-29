@@ -53,7 +53,7 @@ Base path: `/api/v1`. JSON bodies need `Content-Type: application/json`.
 | 403 | Missing permission, or a cross-site request |
 | 404 | Not found |
 | 409 | The current state does not allow this |
-| 413 | Webhook body over 1 MB |
+| 413 | Webhook body over 1 MB, or 400,000 characters for the Google Form |
 | 415 | Not JSON |
 | 422 | Validation failed; `details` lists the fields |
 | 429 | Rate limited; see `Retry-After` |
@@ -69,7 +69,7 @@ Base path: `/api/v1`. JSON bodies need `Content-Type: application/json`.
 - Sign-up is by invitation only. Only a Super Admin can grant or change admin roles, and admin actions are audited.
 - Two tests enforce this: `tests/unit/route-guard.test.ts` fails if a handler skips the guard or a public route is not on its allowlist, and `tests/e2e/api-guard.spec.ts` checks that every secured route refuses an anonymous caller.
 
-**Public routes:** `GET /health`, `POST /invitations/accept` and the two payment webhooks. Auth.js also serves its own routes under `/api/auth`.
+**Public routes:** `GET /health`, `POST /invitations/accept`, the two payment webhooks and the Google Form webhook. Auth.js also serves its own routes under `/api/auth`.
 
 ## Business rules that live in the services
 
@@ -318,10 +318,11 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 | DELETE | `/vendors/{id}` | `finance.write` | Archive a vendor |
 | PATCH | `/vendors/{id}` | `finance.write` | Update a vendor |
 
-### Payment webhooks
+### Webhooks
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
+| POST | `/webhooks/google-form` | Public | Responses to the public Google Form, authenticated by the x-notify-signature HMAC-SHA256 over the raw body |
 | POST | `/webhooks/mpesa/{token}` | Public | M-Pesa STK callbacks. Public. Daraja signs nothing, so the address holds a secret and the result is confirmed by querying Daraja |
 | POST | `/webhooks/paystack` | Public | Paystack events. Public, and authenticated by the x-paystack-signature HMAC-SHA512 over the raw body |
 

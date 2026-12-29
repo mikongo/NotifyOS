@@ -13,7 +13,7 @@ function routeFiles(dir: string): string[] {
 
 // Auth.js implements its own endpoints; everything else has to go through the guard.
 const EXEMPT = new Set([path.join(API_ROOT, "auth", "[...nextauth]", "route.ts")]);
-const ALLOWED_PUBLIC = new Set(["health", path.join("invitations", "accept"), path.join("webhooks", "paystack"), path.join("webhooks", "mpesa", "[token]"), "mcp", path.join("mcp", "upload"),
+const ALLOWED_PUBLIC = new Set(["health", path.join("invitations", "accept"), path.join("webhooks", "paystack"), path.join("webhooks", "google-form"), path.join("webhooks", "mpesa", "[token]"), "mcp", path.join("mcp", "upload"),
   // Refuses without CRON_SECRET; see the route.
   path.join("cron", "fundraising"), path.join("cron", "sekani"),
   // Serves one approved picture to Instagram, only with a signed token that expires.
