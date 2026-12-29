@@ -43,6 +43,11 @@ These cannot be solved in code:
 - Payment requests store the customer's email or phone number, so include them in your notices and retention schedule. Card details never reach Notify OS: customers pay on Paystack's page.
 - Webhook bodies are not logged or stored. Only the provider and event id are kept.
 
+## Google Form
+- Responses hold names, emails, phone numbers and free text, kept as leads and activities. Include them in the notice and retention schedule. Google keeps its own copy, so an erasure request covers both.
+- Answers are untrusted text. They are stored and shown as plain text, never change an existing record, and never decide who is notified.
+- An agent used by someone with CRM access can read leads and activities, including these answers. What an agent may do is still limited by that person's permissions, and financial or external actions still need approval.
+
 ## AI agents and voice
 - Text sent to an agent, and what its tools return, goes to OpenAI, which is a transfer of personal data out of Kenya when records name people. Check OpenAI's data processing terms and record this transfer before turning agents on.
 - HR records never go to OpenAI: no agent has a tool that reads them, and HR documents can never be approved for AI.

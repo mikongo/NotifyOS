@@ -7,6 +7,7 @@ import { createOrganisation } from "../../packages/services/src/crm";
 import { addVersion, getDocument, listDocuments, setApprovedForAi, uploadDocument } from "../../packages/services/src/documents";
 import { fundingOverview, listFunding } from "../../packages/services/src/fundraising";
 import { fundraisingDailyCheck, weeklySearch } from "../../packages/services/src/fundraising-planning";
+import { googleFormSignature, handleGoogleForm, makeGoogleFormKey } from "../../packages/services/src/google-form";
 import { employeeChecklists, listAssets, openChecklists } from "../../packages/services/src/hr-onboarding";
 import { listUsers, loadSessionUser } from "../../packages/services/src/identity";
 import { createEmployee } from "../../packages/services/src/people";
@@ -23,6 +24,7 @@ import { teamBoard } from "../../packages/services/src/team-board";
 import { BEFORE_FEATURE_UPDATE, schemaUpTo } from "../../scripts/migrations-up-to";
 import { assertTestDatabase, makeUser, resetDatabase } from "../support/db";
 import { makePdf } from "../support/files";
+import { formResponse } from "../support/google-form";
 
 // The code goes live before its migrations are run, so everything that worked must keep working on the older database.
 const NAME = "notify_test_behind";
@@ -79,6 +81,14 @@ describe("before the database update", () => {
     expect(await getDocument(db, boss, document.id)).toMatchObject({ title: "Profile", confidential: false, approvedForAi: true });
     await expect(uploadDocument(db, boss, { ...file(), confidential: true })).rejects.toMatchObject({ code: "database_update_needed" });
     expect(await listDocuments(db, boss)).toHaveLength(1);
+  });
+
+  it("takes Google Form responses, which need no database update", async () => {
+    const { key } = await makeGoogleFormKey(db, boss);
+    const send = (person?: { more: string }) => { const body = JSON.stringify(formResponse("behind", person)); return handleGoogleForm(db, body, googleFormSignature(body, key)); };
+    expect([await send(), await send(), await send({ more: "Changed" })]).toEqual([{ status: "created" }, { status: "duplicate" }, { status: "updated" }]);
+    expect(await db.lead.count()).toBe(1);
+    expect(await db.notification.count({ where: { userId: boss.id, title: "New lead" } })).toBe(1);
   });
 
   it("opens every new screen empty and refuses to save", async () => {

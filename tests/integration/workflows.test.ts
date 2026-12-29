@@ -299,7 +299,7 @@ describe("dispatching to the queue", () => {
   });
 
   it("lists every workflow type the brief asks for", async () => {
-    expect(Object.keys(WORKFLOW_HANDLERS).sort()).toEqual(["marketing_campaign", "new_lead", "opportunity_won", "overdue_invoice", "partnership_follow_up", "project_deadline", "sekani_check", "weekly_report"]);
+    expect(Object.keys(WORKFLOW_HANDLERS).sort()).toEqual(["form_response", "marketing_campaign", "new_lead", "opportunity_won", "overdue_invoice", "partnership_follow_up", "project_deadline", "sekani_check", "weekly_report"]);
     await queued("new_lead");
     expect((await listWorkflowRuns(prisma, { status: "QUEUED" }))[0].label).toBe("New lead");
     expect(await listWorkflowRuns(prisma, { status: "DEAD" })).toEqual([]);

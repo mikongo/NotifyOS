@@ -41,7 +41,7 @@ const emailKey = (email?: string | null) => email?.trim().toLowerCase() || null;
 
 export type DuplicateMatch = { type: "organisation" | "contact" | "lead"; id: string; name: string; detail?: string | null; reason: string };
 
-export async function findDuplicates(db: PrismaClient, input: {
+export async function findDuplicates(db: PrismaClient | Prisma.TransactionClient, input: {
   company?: string | null; domain?: string | null; email?: string | null; phone?: string | null; excludeId?: string;
 }): Promise<DuplicateMatch[]> {
   const name = input.company ? companyKey(input.company) : null;
@@ -286,15 +286,18 @@ export async function listLeads(db: PrismaClient, input: { q?: string; page?: nu
   return { items, total, page: page(input.page), pageSize: PAGE_SIZE };
 }
 
+/** Saves a lead inside the caller's transaction. The caller has already looked for duplicates. */
+export async function insertLead(tx: Prisma.TransactionClient, actorId: string | null, fields: LeadInput, meta?: Prisma.InputJsonValue) {
+  const created = await tx.lead.create({ data: { ...leadData(fields), name: fields.name } });
+  await audit(tx, { actorId, action: "lead.create", entity: "Lead", entityId: created.id, meta });
+  await emitWorkflow(tx, { type: "new_lead", key: `new_lead:${created.id}`, payload: { leadId: created.id } });
+  return created;
+}
+
 export async function createLead(db: PrismaClient, actor: AuthUser, input: LeadInput & { allowDuplicate?: boolean }) {
   const { allowDuplicate, ...fields } = input;
   await assertNoDuplicates(db, allowDuplicate, { company: fields.company, email: fields.email, phone: fields.phone });
-  return db.$transaction(async (tx) => {
-    const created = await tx.lead.create({ data: { ...leadData(fields), name: fields.name, ownerId: fields.ownerId ?? actor.id } });
-    await audit(tx, { actorId: actor.id, action: "lead.create", entity: "Lead", entityId: created.id, meta: { duplicateOverride: !!allowDuplicate } });
-    await emitWorkflow(tx, { type: "new_lead", key: `new_lead:${created.id}`, payload: { leadId: created.id } });
-    return created;
-  });
+  return db.$transaction((tx) => insertLead(tx, actor.id, { ...fields, ownerId: fields.ownerId ?? actor.id }, { duplicateOverride: !!allowDuplicate }));
 }
 
 export async function updateLead(db: PrismaClient, actor: AuthUser, id: string, input: Partial<LeadInput> & { status?: Exclude<LeadStatus, "CONVERTED">; allowDuplicate?: boolean }) {

@@ -39,6 +39,15 @@ Contacts are compared with other people only, because working at a company natur
 
 The Duplicates page lists existing records that share a key. **Merging is not built**, so clean-up means editing or archiving. Fuzzy matching is not built either: `Acme` and `Acme Kenya` are not treated as the same.
 
+## Leads from the Google Form
+`google-form.ts` receives each response to the public "AI Skills for 2027" form, signed by a script on the form. Setup is in [google-form/setup.md](../google-form/setup.md).
+
+- **New person:** a lead with no owner, the answers as an activity, and the usual `new_lead` workflow.
+- **Same email or phone as an open lead or contact:** that record is not changed. The answers are added as a follow-up task.
+- **Repeats:** `WebhookEvent` is unique per response, so a repeat does nothing. An edited response is added to the record the first one reached, which the audit log remembers.
+- **Notifications:** the workflow runs straight away, because the live site may have no worker. If it fails, the run stays saved for the worker.
+- **Interest:** worked out from the choices ticked, by the written rules in `INTERESTS`. No model reads the answers.
+
 ## Money
 - API amounts are strings, validated by `schemas.ts`. A JSON number is rejected.
 - Calculations use `Decimal`. Totals are always worked out on the server with `invoiceTotals`.
