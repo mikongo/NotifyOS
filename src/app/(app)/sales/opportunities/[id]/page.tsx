@@ -42,7 +42,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
         {reference && <EditOpportunity deal={deal} currencies={currencies} />}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-2.5 sm:grid-cols-3 sm:gap-4">
         <Card><CardHeader><CardTitle className="text-sm font-medium text-muted-foreground">Value, excluding tax</CardTitle><p className="text-xl font-semibold">{formatMoney(deal.value, deal.currency)}</p></CardHeader></Card>
         <Card><CardHeader><CardTitle className="text-sm font-medium text-muted-foreground">Probability</CardTitle><p className="text-xl font-semibold">{deal.probability}%</p></CardHeader></Card>
         <Card><CardHeader><CardTitle className="text-sm font-medium text-muted-foreground">Expected close</CardTitle><p className="text-xl font-semibold">{formatDate(deal.expectedCloseDate) || "Not set"}</p></CardHeader></Card>

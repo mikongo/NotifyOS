@@ -96,6 +96,22 @@
     @apply font-sans;
     -webkit-text-size-adjust: 100%;
   }
+  /* A long link, file name or address wraps inside its box, so no page is ever wider than the phone. */
+  body {
+    overflow-wrap: break-word;
+  }
+  @media (max-width: 639.98px) {
+    .grid > * {
+      min-width: 0;
+    }
+    .flex > * {
+      max-width: 100%;
+    }
+    /* A heading with a status label beside it: the heading breaks, so the label stays on screen. */
+    :is(h1, h2, h3).flex {
+      overflow-wrap: anywhere;
+    }
+  }
 }
 
 /*
@@ -124,7 +140,7 @@
     & > tbody > tr,
     & > tfoot > tr {
       display: block;
-      padding: 0.75rem 0.875rem;
+      padding: 0.625rem 0.75rem;
     }
 
     & > tfoot > tr {
@@ -137,7 +153,7 @@
       align-items: baseline;
       justify-content: space-between;
       gap: 1rem;
-      min-height: 1.75rem;
+      min-height: 1.5rem;
       padding: 0.125rem 0;
       text-align: right;
       white-space: normal;

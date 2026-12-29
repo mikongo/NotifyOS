@@ -19,7 +19,7 @@ type Card = { label: string; value: ReactNode; note?: string; href?: string };
 /** The four top cards, always in the same order of colours. */
 export function TopCards({ cards }: { cards: Card[] }) {
   return (
-    <div className="grid gap-[14px] sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-[14px] xl:grid-cols-4">
       {cards.map((card, index) => {
         const tone = (index + 1) as 1 | 2 | 3 | 4;
         const body = <MetricCard tone={tone} label={card.label} value={card.value} note={card.note} />;

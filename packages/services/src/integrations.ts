@@ -78,6 +78,10 @@ export function integrationStatuses(): IntegrationStatus[] {
     entry("openai", "OpenAI", "Sekani, voice and smart document search", [{ name: "OPENAI_API_KEY", label: "API key" }]),
     entry("anthropic", "Anthropic (Claude)", "The five marketing agents in Sekani", [{ name: "ANTHROPIC_API_KEY", label: "API key" }],
       { note: "Make a key at platform.claude.com. It is billed per use, separately from a claude.ai plan; set a monthly spend limit there" }),
+    entry("marketing-project", "Marketing project", "Runs the marketing agents from your Marketing project on GitHub", [
+      { name: "MARKETING_REPO_URL", label: "Project address", placeholder: "https://github.com/owner/project" },
+      { name: "MARKETING_REPO_TOKEN", label: "GitHub access token" },
+    ], { note: "Make a fine-grained token on GitHub for this one project, with Contents set to Read-only. Also needs the Anthropic key above" }),
     entry("instagram", "Instagram", "Posts approved content to your own Instagram business account", [
       { name: "INSTAGRAM_APP_ID", label: "Instagram app ID" },
       { name: "INSTAGRAM_APP_SECRET", label: "Instagram app secret" },

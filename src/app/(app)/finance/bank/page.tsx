@@ -36,7 +36,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
         </div>
         {canWrite && <ImportStatement accountId={selected.id} />}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
         {stats.map(([label, value]) => (
           <Card key={label}><CardHeader><CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle><p className="text-lg font-semibold" data-testid={`bank-${label}`}>{value}</p></CardHeader></Card>
         ))}

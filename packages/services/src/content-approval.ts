@@ -62,6 +62,15 @@ export async function assertStillAsRequested(tx: Prisma.TransactionClient, itemI
   if (seen.some((a) => !a.current)) throw conflict("An attachment has changed since approval was asked for. Reject it and ask again.");
 }
 
+/** The text, images and files last sent for approval, whatever was decided. A draft that was never sent has none. */
+export async function latestSubmission(db: PrismaClient, itemId: string) {
+  const request = await db.approvalRequest.findFirst({
+    where: { action: CONTENT_PUBLISH, entityId: itemId }, orderBy: { createdAt: "desc" },
+    select: { status: true, createdAt: true, decisionNote: true, payload: true },
+  });
+  return request && { status: request.status, sentAt: request.createdAt, note: request.decisionNote, copy: copyOf(request.payload) };
+}
+
 export type ContentApprovalState = { waiting: true } | { waiting: false; approvedBy: string; approvedAt: Date };
 
 /** Which items are waiting, and which have an approval that still describes them. Never worked out from status alone. */

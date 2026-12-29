@@ -4,8 +4,18 @@ type Attachment = Awaited<ReturnType<typeof visibleAttachments>>[number];
 
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 
-/** Exactly what will be approved. */
-export function PostReview({ copy, attachments, folderUrl }: { copy: ContentCopy; attachments: Attachment[]; folderUrl: string | null }) {
+/** Only a plain https address becomes a link; anything else stays as the text it is. */
+function httpsLink(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Exactly what will be approved, or what was last sent when `viewing`. */
+export function PostReview({ copy, attachments, folderUrl, viewing }: { copy: ContentCopy; attachments: Attachment[]; folderUrl: string | null; viewing?: boolean }) {
   const hidden = copy.attachments.length - attachments.length;
   return (
     <div className="order-last w-full space-y-3 border-t pt-3 text-sm">
@@ -33,13 +43,16 @@ export function PostReview({ copy, attachments, folderUrl }: { copy: ContentCopy
           ))}
         </ul>
       )}
-      {hidden > 0 && <p className="text-destructive">You cannot open {hidden} of the attachments, so you cannot approve this.</p>}
+      {hidden > 0 && <p className="text-destructive">You cannot open {hidden} of the attachments{viewing ? "." : ", so you cannot approve this."}</p>}
       {copy.files.length > 0 && (
         <div>
           <h3 className="font-semibold">Files to upload and post by hand</h3>
-          <ul className="list-disc pl-5">{copy.files.map((name) => <li key={name} className="break-words">{name}</li>)}</ul>
+          <ul className="list-disc pl-5">{copy.files.map((name) => {
+            const link = httpsLink(name);
+            return <li key={name} className="break-words">{link ? <a className="font-medium underline" href={link.href} target="_blank" rel="noopener noreferrer">{name}</a> : name}</li>;
+          })}</ul>
           <p className="text-muted-foreground">
-            Only the names are recorded here. Check the files where the team keeps them.
+            These files are kept outside Notify OS. Open and check them before approving or posting.
             {folderUrl && <> <a className="font-medium underline" href={folderUrl} target="_blank" rel="noopener noreferrer">Open folder</a></>}
           </p>
         </div>

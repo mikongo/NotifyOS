@@ -3,9 +3,11 @@ import { listDocuments } from "@services/documents";
 import { listCampaigns, listContent } from "@services/marketing";
 import { hasPermission } from "@services/rbac";
 import { instagramChannel } from "@services/social";
+import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { EmptyRow } from "@/components/list-controls";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, titleCase, toClient } from "@/lib/format";
 import { db } from "@/lib/server/db";
@@ -31,7 +33,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       <WeekBoard items={items} week={week} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">A plan of what goes out when. Approved Instagram items can be posted from here. For other channels, publish there and record it here.</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <AskButton agentKey="content-creator" message="Suggest content ideas for this week.">Suggest ideas for this week</AskButton>
           {canWrite && <NewContent campaigns={campaigns.map((c) => ({ value: c.id, label: c.name }))} />}
         </div>
@@ -56,12 +58,13 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
                       <ActionButton url={`/api/v1/content/${item.id}/post`} label="Post to Instagram" variant="default" confirm={`Post "${item.title}" to Instagram now? It will be public.`} />
                     </div>
                   )}
-                  {canWrite && (
-                    <div className="flex justify-end gap-2">
+                  <div className="flex justify-end gap-2">
+                    <Button asChild variant="outline" size="sm"><Link href={`/marketing/content/${item.id}`} aria-label={`View ${item.title}`}>View</Link></Button>
+                    {canWrite && <>
                       {item.status === "DRAFT" && !approvals[item.id]?.waiting && <SendForApproval item={item} documents={documents.filter((d) => d.currentVersion).map((d) => ({ id: d.id, title: d.title }))} />}
                       <EditContent item={item} />
-                    </div>
-                  )}
+                    </>}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
