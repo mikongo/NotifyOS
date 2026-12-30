@@ -1,16 +1,16 @@
 // Proves phone notifications against a real push service: real Chrome, real delivery, a disposable local database.
 // Run by hand after `next build`; it opens a Chrome window with an empty profile and sends one harmless message to it.
-//   npx tsx scripts/with-test-db.ts npx tsx scripts/try-real-push.ts
+//   npx tsx scripts/with-test-db.ts npx tsx tests/support/try-real-push.ts
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
-import { hashPassword, loadSessionUser } from "../packages/services/src/identity";
-import { notify } from "../packages/services/src/notifications";
-import { makePushKeys, sendPushNotifications } from "../packages/services/src/push";
-import { makeUser, resetDatabase } from "../tests/support/db";
+import { hashPassword, loadSessionUser } from "../../packages/services/src/identity";
+import { notify } from "../../packages/services/src/notifications";
+import { makePushKeys, sendPushNotifications } from "../../packages/services/src/push";
+import { makeUser, resetDatabase } from "./db";
 
 const PORT = "3107";
 const BASE = `http://localhost:${PORT}`;
