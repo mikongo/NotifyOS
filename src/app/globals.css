@@ -81,6 +81,17 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* The menu is one rounded panel: floating on a computer, a sheet on a phone. */
+[data-sidebar="sidebar"] {
+  background-image: linear-gradient(165deg, var(--sidebar) 35%, var(--sidebar-end));
+}
+[data-slot="sidebar"][data-variant="floating"] [data-sidebar="sidebar"] {
+  border-radius: calc(var(--radius-panel) + 4px);
+}
+[data-sidebar="sidebar"][data-mobile="true"] {
+  border-radius: 0 calc(var(--radius-panel) + 4px) calc(var(--radius-panel) + 4px) 0;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
