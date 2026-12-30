@@ -51,7 +51,7 @@ export function UserMenu({ user: { name, email, roles, mfaEnabled }, canSettings
   return (
     <>
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label="User menu" className={`flex w-full items-center gap-3 rounded-2xl bg-sidebar-accent text-left focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none ${small ? "justify-center p-0" : "p-2.5"}`}>
+      <DropdownMenuTrigger aria-label="User menu" className={`flex w-full items-center gap-3 rounded-xl bg-sidebar-foreground/10 text-left hover:bg-sidebar-foreground/15 focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none ${small ? "justify-center p-0" : "p-2.5"}`}>
         {face(small ? "size-8" : "size-10")}
         {!small && (
           <>
