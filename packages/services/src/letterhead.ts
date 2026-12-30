@@ -1,4 +1,5 @@
 // The company letterhead, and the two formats drawn on it: a PDF document and a PowerPoint deck.
+// The letterhead itself is on the first page only.
 // Body text is 12px, headings 16px and the title 22px, all in black.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -12,19 +13,66 @@ export { LETTERHEAD };
 const px = (value: number) => value * 0.75;
 const TEXT = px(12), HEADING = px(16), TITLE = px(22);
 const BLACK = "#000000", RULE = "#123c43", LINE = "#9aa9ab";
-const MARGIN = 45, TOP = 150, BOTTOM = 70;
+const MARGIN = 45, TOP = 150, NEXT_TOP = 45, BOTTOM = 70;
 
 const logoPath = () => path.join(process.cwd(), "assets", "letterhead-logo.jpeg");
 
 /**
- * Georgia is licensed by Microsoft, so its files are not in this repository. Gelasio is a free font with the same
- * letter widths. Set DOCUMENT_FONT_DIR to a folder holding georgia.ttf and georgiab.ttf to use Georgia itself.
+ * Georgia is licensed by Microsoft, so its files are never in this repository. Gelasio is a free font with the same
+ * letter widths: it lays the page out, and nameGeorgia then asks the reader's own computer for Georgia.
+ * Set DOCUMENT_FONT_DIR to a folder holding georgia.ttf and georgiab.ttf, under a licence, to put Georgia in the file.
  */
 function fonts() {
   const own = process.env.DOCUMENT_FONT_DIR;
-  if (own && existsSync(path.join(own, "georgia.ttf"))) return { regular: path.join(own, "georgia.ttf"), bold: path.join(own, "georgiab.ttf") };
+  if (own && existsSync(path.join(own, "georgia.ttf"))) return { regular: path.join(own, "georgia.ttf"), bold: path.join(own, "georgiab.ttf"), own: true };
   const dir = path.join(process.cwd(), "node_modules", "@fontsource", "gelasio", "files");
-  return { regular: path.join(dir, "gelasio-latin-400-normal.woff"), bold: path.join(dir, "gelasio-latin-700-normal.woff") };
+  return { regular: path.join(dir, "gelasio-latin-400-normal.woff"), bold: path.join(dir, "gelasio-latin-700-normal.woff"), own: false };
+}
+
+/** The characters a PDF can ask for by name, and their codes. Codes 128 to 159 are written out, as Node reads them wrongly. */
+const CODES_128 = "€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•–—˜™š›œ\0žŸ";
+const winAnsiLetter = (code: number) => (code >= 128 && code < 160 ? CODES_128[code - 128]! : String.fromCharCode(code));
+// PDF gives the dash, space and bullet a second code. A reader without Georgia stretches them unless both widths agree.
+const widthLetter = (code: number) => (code === 173 ? "-" : code === 160 ? " " : code === 127 || winAnsiLetter(code) === "\0" ? "•" : winAnsiLetter(code));
+const WIN_ANSI = new Map(Array.from({ length: 224 }, (_, i) => [winAnsiLetter(i + 32), i + 32]));
+const onlyWinAnsi = (value: unknown): boolean =>
+  typeof value === "string" ? [...value].every((letter) => letter === "\n" || letter === "\r" || letter === "\t" || WIN_ANSI.has(letter))
+    : value && typeof value === "object" ? Object.values(value).every(onlyWinAnsi) : true;
+
+type LoadedFont = {
+  document: { ref(data: object): { end(): void } };
+  font: { glyphForCodePoint(code: number): { advanceWidth: number }; bbox: { minX: number; minY: number; maxX: number; maxY: number } };
+  scale: number; ascender: number; descender: number; capHeight: number;
+  dictionary: { data: object; end(): void };
+  encode(text: string): [string[], { xAdvance: number; advanceWidth: number; xOffset: number; yOffset: number }[]];
+  widthOfString(text: string, size: number): number;
+  embed(): void;
+};
+
+/** Makes the font pdfkit has just loaded refer to Georgia by name, with no font file inside the PDF. */
+function nameGeorgia(font: LoadedFont, bold: boolean) {
+  const width = (letter: string) => font.font.glyphForCodePoint(letter.codePointAt(0)!).advanceWidth * font.scale;
+  const letters = (text: string) => [...text].map((letter) => (WIN_ANSI.has(letter) ? letter : " "));
+  font.widthOfString = (text, size) => (letters(text).reduce((sum, letter) => sum + width(letter), 0) * size) / 1000;
+  font.encode = (text) => [
+    letters(text).map((letter) => WIN_ANSI.get(letter)!.toString(16)),
+    letters(text).map((letter) => ({ xAdvance: width(letter), advanceWidth: width(letter), xOffset: 0, yOffset: 0 })),
+  ];
+  font.embed = () => {
+    const name = bold ? "Georgia,Bold" : "Georgia";
+    const { minX, minY, maxX, maxY } = font.font.bbox;
+    const descriptor = font.document.ref({
+      Type: "FontDescriptor", FontName: name, Flags: 34, // serif, ordinary letters
+      FontBBox: [minX, minY, maxX, maxY].map((value) => value * font.scale), ItalicAngle: 0,
+      Ascent: font.ascender, Descent: font.descender, CapHeight: font.capHeight, StemV: bold ? 140 : 80, FontWeight: bold ? 700 : 400,
+    });
+    descriptor.end();
+    font.dictionary.data = {
+      Type: "Font", Subtype: "TrueType", BaseFont: name, Encoding: "WinAnsiEncoding", FirstChar: 32, LastChar: 255,
+      Widths: Array.from({ length: 224 }, (_, i) => width(widthLetter(i + 32))), FontDescriptor: descriptor,
+    };
+    font.dictionary.end();
+  };
 }
 
 export type Column = { label: string; width: number; align?: "left" | "right" };
@@ -49,6 +97,12 @@ export function renderPdf(spec: DocumentSpec): Promise<Buffer> {
   const font = fonts();
   const doc = new PDFDocument({ size: "A4", margins: { top: TOP, bottom: BOTTOM, left: MARGIN, right: MARGIN }, bufferPages: true, font: font.regular, info: { Title: spec.reference, Author: "Notify Labs" } });
   doc.registerFont("regular", font.regular).registerFont("bold", font.bold);
+  // Only the first page leaves room for the letterhead.
+  doc.options.margins = { top: NEXT_TOP, bottom: BOTTOM, left: MARGIN, right: MARGIN };
+  // A name with a letter outside Western European ones keeps the free font inside the file.
+  if (!font.own && onlyWinAnsi(spec)) {
+    for (const name of ["regular", "bold"] as const) nameGeorgia((doc.font(name) as unknown as { _font: LoadedFont })._font, name === "bold");
+  }
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((resolve, reject) => {
     doc.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -149,18 +203,20 @@ export function renderPdf(spec: DocumentSpec): Promise<Buffer> {
     }
   }
 
-  // The letterhead and footer go on last, once the number of pages is known.
+  // The letterhead goes on the first page. The page numbers go on last, once the number of pages is known.
   const pages = doc.bufferedPageRange();
   for (let index = 0; index < pages.count; index++) {
     doc.switchToPage(index);
     doc.page.margins.bottom = 0; // otherwise writing the footer would start another page
-    doc.image(logoPath(), MARGIN - 8, 38, { width: 215 });
-    const contactX = doc.page.width - MARGIN - 200;
-    style("regular").text(`${LETTERHEAD.address}\n${LETTERHEAD.phones}\n${LETTERHEAD.email}`, contactX, 45, { width: 200, lineGap: 5 });
-    doc.text(LETTERHEAD.website, contactX, doc.y, { width: 200, link: `https://${LETTERHEAD.website}` });
-    const line = (y: number) => doc.moveTo(MARGIN - 20, y).lineTo(doc.page.width - MARGIN + 20, y).lineWidth(2.5).strokeColor(RULE).stroke();
-    line(128);
-    line(doc.page.height - 52);
+    if (index === 0) {
+      doc.image(logoPath(), MARGIN - 8, 38, { width: 215 });
+      const contactX = doc.page.width - MARGIN - 200;
+      style("regular").text(`${LETTERHEAD.address}\n${LETTERHEAD.phones}\n${LETTERHEAD.email}`, contactX, 45, { width: 200, lineGap: 5 });
+      doc.text(LETTERHEAD.website, contactX, doc.y, { width: 200, link: `https://${LETTERHEAD.website}` });
+      const line = (y: number) => doc.moveTo(MARGIN - 20, y).lineTo(doc.page.width - MARGIN + 20, y).lineWidth(2.5).strokeColor(RULE).stroke();
+      line(128);
+      line(doc.page.height - 52);
+    }
     style("regular").text(`${spec.reference} · Page ${index + 1} of ${pages.count}`, MARGIN, doc.page.height - 40, { width, align: "right", lineBreak: false });
   }
   doc.end();
