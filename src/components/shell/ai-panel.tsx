@@ -18,8 +18,8 @@ export function AiPanel() {
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         {/* On the widest screens the Sekani strip at the side is the way in. */}
-        <Button variant="ghost" size="icon" className="rounded-full xl:hidden" aria-label="Ask Sekani">
-          <SekaniMark className="size-9" />
+        <Button variant="ghost" size="icon" className="size-10 xl:hidden" aria-label="Ask Sekani">
+          <SekaniMark className="size-10" />
         </Button>
       </SheetTrigger>
       <SheetContent className="flex flex-col gap-0 overflow-hidden rounded-3xl border data-[side=right]:inset-y-3 data-[side=right]:right-3 data-[side=right]:h-auto data-[side=right]:w-[calc(100%-1.5rem)] data-[side=right]:rounded-3xl data-[side=right]:border sm:data-[side=right]:max-w-md">

@@ -239,7 +239,7 @@ export function SekaniWelcome({ firstName, canTalk }: { firstName: string | null
               inert={!ready}
               aria-hidden={!ready}
               className={cn(
-                "sw-actions inline-flex h-11 items-center justify-center rounded-md bg-sidebar-primary px-6 text-sm font-medium text-sidebar-primary-foreground",
+                "sw-actions inline-flex h-11 items-center justify-center rounded-full bg-sidebar-primary px-6 text-sm font-medium text-sidebar-primary-foreground",
                 "transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98]",
                 "outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
               )}
@@ -252,7 +252,7 @@ export function SekaniWelcome({ firstName, canTalk }: { firstName: string | null
             type="button"
             onClick={close}
             className={cn(
-              "sw-skip sw-skip-quiet inline-flex h-11 items-center justify-center rounded-md px-5 text-sm font-medium transition-colors",
+              "sw-skip sw-skip-quiet inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors",
               "outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
             )}
           >

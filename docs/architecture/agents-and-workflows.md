@@ -84,9 +84,9 @@ Saving a lead never depends on Redis. If Redis is down, runs wait in the databas
 The worker is `npm run worker`. The Workflows screen says when it has not been seen for a minute.
 
 ## Voice
-A floating microphone on every page, for anyone with `agents.use`.
+On the Sekani page, for anyone with `agents.use`. Other pages have the typed chat only.
 
-- Talk starts with a press, or "Hi Sekani" if the person switched that on, and stays on until they turn it off, close the panel or pause. The microphone is released then.
+- Talk starts with a press, or "Hi Sekani" if the person switched that on, and stays on until they turn it off, leave the page or pause. The microphone is released then.
 - **Live voice.** `sekani-live.ts` opens an OpenAI Realtime call (`gpt-realtime-2.1`). The browser sends its WebRTC offer to `/voice/live`, our server adds the instructions, tools and key, and the sound then goes straight between the browser and OpenAI. The key never reaches the browser.
 - **Actions.** When the voice wants a tool, the browser passes the request to `/voice/live/{id}/tool`. The server decides what is allowed, exactly as for typed requests, so a changed browser gains nothing beyond the person's own role.
 - **Record.** One conversation is one agent run, whose transcript and cost grow through `/voice/live/{id}/turn`. The browser reports both, so treat a live run's words and cost as the person's own account.

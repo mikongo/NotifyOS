@@ -156,21 +156,22 @@ test("someone with agents but not management cannot edit agents or see everyone'
 });
 
 test.describe("voice, with a fake microphone", () => {
-  test("the mic is on every page, shows its states, and a spoken change waits for a press", async ({ page }) => {
+  test("a spoken change waits for a press, and only the Sekani page has the microphone", async ({ page }) => {
     await login(page, SALES);
     await page.goto("/crm/organisations");
-    await page.getByTestId("voice-toggle").click();
-    const panel = page.getByTestId("voice-panel");
-    await expect(panel.getByTestId("voice-status")).toContainText("Press the microphone");
+    await expect(page.getByRole("navigation", { name: "CRM sections" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /talk/i })).toHaveCount(0);
 
-    await panel.getByRole("button", { name: "Start talking" }).click();
-    await expect(panel.getByTestId("voice-status")).toContainText("Listening");
-    await panel.getByRole("button", { name: "Send now" }).click();
-
-    await expect(panel.getByTestId("voice-transcript")).toHaveText("Please create a task called Voice task");
+    await page.goto("/ai");
+    const status = page.getByTestId("sekani-status");
+    const transcript = page.getByTestId("sekani-transcript");
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await expect(status).toContainText("I'm listening");
+    await page.getByRole("button", { name: "Send now" }).click();
+    await expect(transcript).toContainText("Please create a task called Voice task");
     // Talk would stay on and the test microphone would ask again. What was asked is still answered.
-    await panel.getByRole("button", { name: "Turn off the microphone" }).click();
-    const call = panel.getByTestId("tool-call");
+    await page.getByRole("button", { name: "Turn off" }).click();
+    const call = transcript.getByTestId("tool-call").first();
     await expect(call).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
     await expect(call).toContainText("Voice task");
     // Unconfirmed, so nothing has been created.
@@ -190,21 +191,19 @@ test.describe("voice, with a fake microphone", () => {
         return stream;
       };
     });
-    await page.goto("/crm/organisations");
-    await page.getByTestId("voice-toggle").click();
-    const panel = page.getByTestId("voice-panel");
-    await panel.getByRole("button", { name: "Start talking" }).click();
-    await expect(panel.getByTestId("voice-status")).toContainText("Listening");
-    const liveBefore = await page.evaluate(() => (window as unknown as { recordedStream: MediaStream }).recordedStream.getTracks().every((track) => track.readyState === "live"));
-    expect(liveBefore).toBe(true);
-    await panel.getByRole("button", { name: "Send now" }).click();
-    await expect(panel.getByTestId("voice-transcript")).toBeVisible();
+    const every = (state: string) => page.evaluate((wanted) => (window as unknown as { recordedStream: MediaStream }).recordedStream.getTracks().every((track) => track.readyState === wanted), state);
+    await page.goto("/ai");
+    const status = page.getByTestId("sekani-status");
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await expect(status).toContainText("I'm listening");
+    expect(await every("live")).toBe(true);
+    await page.getByRole("button", { name: "Send now" }).click();
+    await expect(page.getByTestId("sekani-transcript")).toContainText("Voice task");
     // Talk stays on: once the reply is over it listens again, until it is turned off.
-    await expect(panel.getByTestId("voice-status")).toContainText("Listening");
-    await panel.getByRole("button", { name: "Turn off the microphone" }).click();
-    await expect(panel.getByTestId("voice-status")).toContainText("Press the microphone");
-    const ended = await page.evaluate(() => (window as unknown as { recordedStream: MediaStream }).recordedStream.getTracks().every((track) => track.readyState === "ended"));
-    expect(ended).toBe(true);
+    await expect(status).toContainText("I'm listening");
+    await page.getByRole("button", { name: "Turn off" }).click();
+    await expect(page.getByRole("button", { name: "Talk", exact: true })).toBeVisible();
+    expect(await every("ended")).toBe(true);
   });
 });
 
@@ -213,14 +212,12 @@ test("a blocked microphone explains itself, and typing still works", async ({ pa
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("Denied", "NotAllowedError"); };
   });
-  await page.goto("/crm/organisations");
-  await page.getByTestId("voice-toggle").click();
-  const panel = page.getByTestId("voice-panel");
-  await panel.getByRole("button", { name: "Start talking" }).click();
-  await expect(panel.getByText("Microphone access is blocked")).toBeVisible();
-  await panel.getByLabel("Type instead of speaking").fill("Hello by typing");
-  await panel.getByRole("button", { name: "Send" }).click();
-  await expect(panel.getByTestId("voice-reply")).toContainText("Stub reply to: Hello by typing");
+  await page.goto("/ai");
+  await page.getByRole("button", { name: "Talk", exact: true }).click();
+  await expect(page.getByText("Microphone access is blocked")).toBeVisible();
+  await page.getByRole("textbox", { name: "Ask Sekani" }).fill("Hello by typing");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("sekani-transcript")).toContainText("Stub reply to: Hello by typing");
 });
 
 test("the API refuses an unsupported audio type", async ({ page }) => {

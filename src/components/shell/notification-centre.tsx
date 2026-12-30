@@ -49,7 +49,7 @@ export function NotificationCentre() {
   return (
     <Popover onOpenChange={(open) => { if (open) void load(); }}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}>
+        <Button variant="ghost" size="icon" className="glass relative size-10" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}>
           <Bell className="size-5" />
           {unread > 0 && (
             <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-medium text-white">

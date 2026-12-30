@@ -56,7 +56,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="flex items-center gap-2">
           <PeriodSwitch options={PERIODS.map((period) => ({ href: `/marketing?days=${period}`, label: `${period} days`, active: period === days }))} />
-          <Link href={`/marketing/report?days=${days}`} className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground"><FileText className="size-4" /> Report</Link>
+          <Link href={`/marketing/report?days=${days}`} className="flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"><FileText className="size-4" /> Report</Link>
         </div>
       </div>
 

@@ -15,8 +15,8 @@ export default async function AgentsPage() {
   const [agents, usage] = await Promise.all([listAgents(db, user), agentUsage(db)]);
   return (
     <section>
-      <PageHeader title="Agents and usage" description="Spend is this calendar month, in US dollars, as OpenAI charges it. An agent can never exceed the permissions of the person asking." />
       <AiNav canManage />
+      <PageHeader title="Agents and usage" description="Spend is this calendar month, in US dollars, as OpenAI charges it. An agent can never exceed the permissions of the person asking." />
       <div className="grid gap-4 md:grid-cols-2">
         {agents.map((agent) => {
           const spent = usage.find((row) => row.agentId === agent.id);
