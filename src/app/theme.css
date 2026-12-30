@@ -34,6 +34,12 @@
   --radius: 0.5rem;
   --radius-panel: 18px;
 
+  /* The glass bar and buttons in the top row */
+  --glass: rgba(255, 255, 255, 0.55);
+  --glass-shine: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(17, 51, 55, 0.14);
+  --glass-shadow: rgba(17, 51, 55, 0.1);
+
   /* Links, progress and the highlighted bar */
   --link: #0a776d;
   --highlight: #daf5f6;

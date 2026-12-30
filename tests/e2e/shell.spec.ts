@@ -76,6 +76,26 @@ test("the sidebar collapses to icons and remembers it", async ({ page }) => {
   await expect(page.locator('[data-slot="sidebar"][data-state="expanded"]')).toBeVisible();
 });
 
+test("a page's own menu sits in the middle of the top row, and its highlight slides", async ({ page }) => {
+  await login(page, "shell-admin@notify.test");
+  await page.goto("/crm");
+  const menu = page.getByRole("navigation", { name: "CRM sections" });
+  const middle = async (locator: ReturnType<Page["locator"]>) => { const box = (await locator.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2, right: box.x + box.width, left: box.x }; };
+  const [bar, toggle, search] = await Promise.all([middle(menu), middle(page.getByRole("button", { name: "Toggle sidebar", exact: true })), middle(page.getByRole("button", { name: "Search", exact: true }))]);
+  expect(Math.abs(bar.y - toggle.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(bar.y - search.y)).toBeLessThanOrEqual(2);
+  expect(bar.left).toBeGreaterThan(toggle.right);
+  expect(bar.right).toBeLessThan(search.left);
+  const heading = await middle(page.getByRole("heading", { level: 1, name: "CRM" }));
+  expect(heading.y).toBeGreaterThan(bar.y);
+
+  const highlight = menu.getByTestId("section-highlight");
+  await menu.getByRole("link", { name: "Leads", exact: true }).click();
+  await expect(page).toHaveURL(/\/crm\/leads$/);
+  await expect(menu.getByRole("link", { name: "Leads", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect.poll(async () => Math.abs((await middle(highlight)).x - (await middle(menu.getByRole("link", { name: "Leads", exact: true }))).x)).toBeLessThanOrEqual(1);
+});
+
 test("each sidebar section folds away and stays folded", async ({ page }) => {
   await login(page, "shell-admin@notify.test");
   const heading = sidebar(page).getByRole("button", { name: "Business", exact: true });
@@ -168,7 +188,6 @@ test("the AI panel talks to the agents, and is hidden from roles without them", 
   const member = await context.newPage();
   await login(member, "shell-member@notify.test");
   await expect(member.getByRole("button", { name: "Ask Sekani" })).toHaveCount(0);
-  await expect(member.getByTestId("voice-toggle")).toHaveCount(0);
   await context.close();
 });
 

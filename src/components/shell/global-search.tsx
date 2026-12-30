@@ -78,7 +78,7 @@ export function GlobalSearch({ visibleKeys }: { visibleKeys: string[] }) {
 
   if (!open) {
     return (
-      <Button variant="outline" size="icon" className="rounded-full bg-card" aria-label="Search" title="Search (Ctrl K)" onClick={() => setOpen(true)}>
+      <Button variant="ghost" size="icon" className="glass size-10" aria-label="Search" title="Search (Ctrl K)" onClick={() => setOpen(true)}>
         <Search className="size-4" />
       </Button>
     );
@@ -88,7 +88,7 @@ export function GlobalSearch({ visibleKeys }: { visibleKeys: string[] }) {
       {/* Results are already filtered: modules below, records on the server. */}
       <Command shouldFilter={false} label="Search Notify OS" className="h-auto w-[min(22rem,calc(100vw-10rem))] overflow-visible bg-transparent p-0"
         onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
-        <div className="flex h-9 items-center gap-2 rounded-full border border-ring bg-card px-3 shadow-sm">
+        <div className="flex h-10 items-center gap-2 rounded-full border border-ring bg-card px-3 shadow-sm">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <CommandPrimitive.Input autoFocus value={query} onValueChange={setQuery} placeholder="Search modules and records..." className="w-full min-w-0 bg-transparent text-sm outline-none" />
         </div>

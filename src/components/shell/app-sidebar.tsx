@@ -51,7 +51,7 @@ export function AppSidebar({ visibleKeys, user, closedGroups }: { visibleKeys: s
         </SidebarMenu>
       </SidebarHeader>
       {/* The foot of the list fades, so a cut-off row reads as "there is more". */}
-      <SidebarContent className="mask-b-from-[calc(100%-2rem)] pb-8">
+      <SidebarContent className="mask-b-from-[calc(100%-1rem)] pb-4">
         {NAV_GROUPS.map((group) => {
           const entries = items.filter((item) => item.group === group);
           if (entries.length === 0) return null;

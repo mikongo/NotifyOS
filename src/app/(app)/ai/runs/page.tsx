@@ -18,8 +18,8 @@ export default async function AgentRunsPage({ searchParams }: { searchParams: Pr
   const runs = await listRuns(db, user, { all });
   return (
     <section>
-      <PageHeader title="Run history" description={all ? "Everyone's runs. Other people's words and answers are not shown." : "What you have asked the agents, and what they did."} />
       <AiNav canManage={canManage} />
+      <PageHeader title="Run history" description={all ? "Everyone's runs. Other people's words and answers are not shown." : "What you have asked the agents, and what they did."} />
       {canManage && (
         <div className="mb-4 flex gap-1.5">
           <Button size="sm" variant={all ? "outline" : "default"} asChild><Link href="/ai/runs">Mine</Link></Button>

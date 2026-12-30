@@ -39,7 +39,7 @@ export function AuthButton({ variant = "primary", className, ...props }: ButtonH
     <button
       type="button"
       {...props}
-      className={cn("h-14 w-full rounded-auth-control text-base font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60", variant === "primary" ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border bg-card hover:bg-muted", className)}
+      className={cn("h-14 w-full rounded-full text-base font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60", variant === "primary" ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border bg-card hover:bg-muted", className)}
     />
   );
 }
