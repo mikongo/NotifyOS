@@ -4,7 +4,7 @@ import { configValue } from "./integration-config";
 import type { ModelRequest, ModelResponse, ResponseItem, ResponsesClient } from "./openai";
 
 /**
- * The only way to Anthropic: marketing-project.ts, which runs hosted sessions, takes its client from here. It answers in the same shape as openai.ts, so agents running on Claude use
+ * The only way to Anthropic: agent-projects.ts, which runs hosted sessions, takes its client from here. It answers in the same shape as openai.ts, so agents running on Claude use
  * the same loop, tools, permission checks and approvals as the rest. With no key it raises, so nothing is simulated.
  */
 export const isClaudeModel = (model: string) => model.startsWith("claude-");

@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { runAgent } from "./agent-runner";
 import { audit, type Db } from "./audit";
 import { claudeConfigured } from "./claude";
-import { badRequest, conflict, notFound } from "./errors";
+import { AppError, badRequest, conflict, notFound } from "./errors";
 import { documentsChanged, listFundingOwners, nairobiDay } from "./fundraising";
 import { loadSessionUser } from "./identity";
 import { notify } from "./notifications";
@@ -170,7 +170,12 @@ export async function weeklySearch(db: PrismaClient, now = new Date(), search: t
   await db.companySetting.upsert({ where: { key: SEARCHED_KEY }, update: {}, create: { key: SEARCHED_KEY, value: "" } });
   const claimed = await db.companySetting.updateMany({ where: { key: SEARCHED_KEY, value: { not: week } }, data: { value: week } });
   if (!claimed.count) return { searched: false, why: "Already searched this week" };
-  await search(db, user, { agentKey: "opportunity-scout", source: "WORKFLOW", message: "Run this week's search. Read what we already track first, bring at most five new opportunities that fit, best first, and save each one. Do not start any application." });
-  await notify(db, { userId: ownerId, title: "The weekly search has run", body: "New finds are waiting for your decision.", href: "/fundraising/opportunities" });
+  let finished = true;
+  await search(db, user, { agentKey: "opportunity-scout", source: "WORKFLOW", message: "Run this week's search. Read what we already track first, bring at most five new opportunities that fit, best first, and save each one as soon as it is checked. Do not start any application." }).catch((error: unknown) => {
+    // Nobody is there to write "continue", and what was saved before time ran out is kept.
+    if (!(error instanceof AppError && error.code === "agent_timeout")) throw error;
+    finished = false;
+  });
+  await notify(db, { userId: ownerId, title: finished ? "The weekly search has run" : "The weekly search ran out of time", body: finished ? "New finds are waiting for your decision." : "Anything it saved is waiting for your decision. Ask the Scout to search again for more.", href: "/fundraising/opportunities" });
   return { searched: true };
 }

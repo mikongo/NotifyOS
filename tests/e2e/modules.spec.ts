@@ -253,10 +253,10 @@ test.describe.serial("marketing and partnerships", () => {
     expect((await listTools(key)).status).toBe(401);
   });
 
-  test("an admin connects the Marketing project without the token ever coming back", async ({ page }) => {
+  for (const [name, key] of [["Marketing", "marketing-project"], ["Fundraising", "fundraising-project"]]) test(`an admin connects the ${name} project without the token ever coming back`, async ({ page }) => {
     await login(page, ADMIN);
     await page.goto("/admin/integrations");
-    const card = page.getByTestId("integration-marketing-project");
+    const card = page.getByTestId(`integration-${key}`);
     await expect(card).toContainText("Not set");
     await card.getByRole("button", { name: "Edit" }).click();
     const dialog = page.getByRole("dialog");

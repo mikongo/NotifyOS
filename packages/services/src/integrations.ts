@@ -77,12 +77,16 @@ export function integrationStatuses(): IntegrationStatus[] {
     entry("google", "Google sign-in", "Lets invited users sign in with Google", [{ name: "GOOGLE_CLIENT_ID", label: "Client ID" }, { name: "GOOGLE_CLIENT_SECRET", label: "Client secret" }],
       { note: "Add <AUTH_URL>/api/auth/callback/google as an authorised redirect address in Google Cloud" }),
     entry("openai", "OpenAI", "Sekani, voice and smart document search", [{ name: "OPENAI_API_KEY", label: "API key" }]),
-    entry("anthropic", "Anthropic (Claude)", "The five marketing agents in Sekani", [{ name: "ANTHROPIC_API_KEY", label: "API key" }],
+    entry("anthropic", "Anthropic (Claude)", "The marketing and fundraising agents in Sekani", [{ name: "ANTHROPIC_API_KEY", label: "API key" }],
       { note: "Make a key at platform.claude.com. It is billed per use, separately from a claude.ai plan; set a monthly spend limit there" }),
     entry("marketing-project", "Marketing project", "Runs the marketing agents from your Marketing project on GitHub", [
       { name: "MARKETING_REPO_URL", label: "Project address", placeholder: "https://github.com/owner/project" },
       { name: "MARKETING_REPO_TOKEN", label: "GitHub access token" },
     ], { note: "Make a fine-grained token on GitHub for this one project, with Contents set to Read-only. Also needs the Anthropic key above" }),
+    entry("fundraising-project", "Fundraising project", "Runs the fundraising agents from your Fundraising project on GitHub", [
+      { name: "FUNDRAISING_REPO_URL", label: "Project address", placeholder: "https://github.com/owner/project" },
+      { name: "FUNDRAISING_REPO_TOKEN", label: "GitHub access token" },
+    ], { note: "The token must be made by the account that owns the project: a fine-grained one for this project only, with Contents set to Read-only. Also needs the Anthropic key above" }),
     entry("instagram", "Instagram", "Posts approved content to your own Instagram business account", [
       { name: "INSTAGRAM_APP_ID", label: "Instagram app ID" },
       { name: "INSTAGRAM_APP_SECRET", label: "Instagram app secret" },
