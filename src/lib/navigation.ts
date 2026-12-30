@@ -1,4 +1,4 @@
-import { Activity, BadgeCheck, Bot, Briefcase, Building2, ClipboardList, FileText, FolderKanban, Handshake, KeyRound, LayoutDashboard, Megaphone, Palette, Plug, ScrollText, Settings, Trophy, UsersRound, Wallet, Workflow, type Icon } from "@/components/icons";
+import { Activity, BadgeCheck, Bot, Briefcase, Building2, ClipboardList, FileText, FolderKanban, Handshake, KeyRound, LayoutDashboard, Mail, Megaphone, Palette, Plug, ScrollText, Settings, Trophy, UsersRound, Wallet, Workflow, type Icon } from "@/components/icons";
 import { hasPermission, type AuthUser } from "@services/rbac";
 import type { Permission } from "@services/permissions";
 
@@ -28,6 +28,9 @@ export const NAV_ITEMS: NavItem[] = [
 
   { key: "approvals", label: "Approvals", href: "/approvals", icon: BadgeCheck, group: "Overview", permission: "approvals.decide", phase: 3, built: true,
     description: "Decisions waiting for you, such as issuing an invoice.", planned: [] },
+
+  { key: "email", label: "Email", href: "/email", icon: Mail, group: "Overview", permission: "email.read", phase: 8, built: true,
+    description: "The company mailbox, sorted by priority, with replies that wait for approval.", planned: [] },
 
   { key: "crm", label: "CRM", href: "/crm", icon: Building2, group: "Business", permission: "crm.read", phase: 3, built: true,
     description: "Organisations, contacts, leads and activities.", planned: [] },
@@ -73,7 +76,7 @@ export function visibleNavKeys(user: AuthUser): string[] {
 }
 
 /** Where someone starts, their own department before the shared pages. */
-const LANDING_ORDER = ["dashboard", "finance", "marketing", "projects", "people", "sales", "crm", "partnerships", "fundraising", "documents", "tasks", "ai", "approvals"];
+const LANDING_ORDER = ["dashboard", "finance", "marketing", "projects", "people", "sales", "crm", "partnerships", "fundraising", "documents", "tasks", "email", "ai", "approvals"];
 
 export function landingPath(user: AuthUser): string | null {
   const keys = visibleNavKeys(user);

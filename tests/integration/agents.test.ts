@@ -128,7 +128,7 @@ describe("what an agent can reach", () => {
     expect(await keys(["PROJECT_MANAGER"])).toEqual(["guide", "operations", "project"]);
     expect(await keys(["HR"])).toEqual(["guide", "hr"]);
     expect(await keys(["FUNDRAISING"])).toEqual([...funding, "guide"].sort());
-    expect(await keys(["FOUNDER_DIRECTOR"])).toHaveLength(21);
+    expect(await keys(["FOUNDER_DIRECTOR"])).toHaveLength(22);
     await expect(runAgent(prisma, sales, { agentKey: "finance", message: "Hi" }, scripted().client)).rejects.toMatchObject({ status: 403 });
     expect(await prisma.agentRun.count()).toBe(0);
   });
@@ -379,7 +379,7 @@ describe("registry and history", () => {
     expect(await prisma.auditLog.count({ where: { action: "agent.update", actorId: admin.id } })).toBe(1);
     expect((await listAgents(prisma, clerk)).every((agent) => agent.instructions === null)).toBe(true);
     expect((await listAgents(prisma, admin)).every((agent) => agent.instructions !== null)).toBe(true);
-    expect((await listAgents(prisma, admin)).length).toBe(21);
+    expect((await listAgents(prisma, admin)).length).toBe(22);
   });
 
   it("keeps edited agents when reference data is seeded again", async () => {

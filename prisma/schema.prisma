@@ -241,6 +241,9 @@ model User {
   sekaniMessages     SekaniMessage[]      @relation("SekaniMessageTo")
   sekaniNudgesSent   SekaniMessage[]      @relation("SekaniMessageFrom")
   pushDevices        PushDevice[]
+  emailsHandled      InboxEmail[]
+  emailDrafts        EmailDraft[]         @relation("EmailDraftWriter")
+  emailsSent         EmailDraft[]         @relation("EmailDraftSender")
 }
 
 /// A phone or computer that gets this person's notifications while the app is closed.
@@ -437,6 +440,7 @@ model Lead {
   activities              Activity[]
   campaignId              String?       @db.Uuid
   campaign                Campaign?     @relation(fields: [campaignId], references: [id])
+  emails                  InboxEmail[]
 
   @@index([status])
   @@index([email])
@@ -1311,6 +1315,7 @@ model FundingOpportunity {
   updatedAt         DateTime           @default(now()) @updatedAt
   owner             User?              @relation("FundingOwner", fields: [ownerId], references: [id])
   drafts            FundingDraft[]
+  emails            InboxEmail[]
 
   @@index([status, deadline])
 }
@@ -1686,4 +1691,90 @@ model DealStageFile {
   document   Document  @relation(fields: [documentId], references: [id])
 
   @@id([stageId, documentId])
+}
+
+enum EmailPriority {
+  URGENT
+  NEEDS_REPLY
+  INFO
+  IGNORE
+  UNSORTED
+}
+
+enum EmailTopic {
+  APPLICATION
+  LEAD
+  CLIENT
+  FINANCE
+  OTHER
+}
+
+enum EmailDraftStatus {
+  DRAFT
+  SENDING
+  SENT
+  /// The mail server stopped answering at the end, so it may or may not have gone.
+  UNCERTAIN
+  DISCARDED
+}
+
+/// A copy of a message in the company mailbox. The mailbox itself is never changed.
+model InboxEmail {
+  id            String              @id @default(uuid()) @db.Uuid
+  messageId     String              @unique
+  fromName      String?
+  fromAddress   String
+  replyTo       String
+  to            String              @default("")
+  subject       String
+  /// Plain text only: a stranger's HTML is never kept or shown.
+  text          String
+  /// Names only. The files stay in the mailbox.
+  files         String[]            @default([])
+  receivedAt    DateTime
+  priority      EmailPriority       @default(UNSORTED)
+  topic         EmailTopic          @default(OTHER)
+  summary       String?
+  /// Looks like HR, bank or sign-in details, so it is never given to an AI.
+  private       Boolean             @default(false)
+  sortedAt      DateTime?
+  sortAttempts  Int                 @default(0)
+  opportunityId String?             @db.Uuid
+  leadId        String?             @db.Uuid
+  handledAt     DateTime?
+  handledById   String?             @db.Uuid
+  createdAt     DateTime            @default(now())
+  opportunity   FundingOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  lead          Lead?               @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  handledBy     User?               @relation(fields: [handledById], references: [id], onDelete: SetNull)
+  drafts        EmailDraft[]
+
+  @@index([handledAt, priority, receivedAt])
+  @@index([opportunityId])
+}
+
+/// An email written here. It is sent only when a person approves the exact version they read.
+model EmailDraft {
+  id          String           @id @default(uuid()) @db.Uuid
+  inReplyToId String?          @db.Uuid
+  to          String[]         @default([])
+  cc          String[]         @default([])
+  subject     String           @default("")
+  body        String           @default("")
+  attachments Json             @default("[]")
+  version     Int              @default(1)
+  byAgent     Boolean          @default(false)
+  status      EmailDraftStatus @default(DRAFT)
+  problem     String?
+  createdById String?          @db.Uuid
+  sentById    String?          @db.Uuid
+  sentAt      DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @default(now()) @updatedAt
+  inReplyTo   InboxEmail?      @relation(fields: [inReplyToId], references: [id], onDelete: SetNull)
+  createdBy   User?            @relation("EmailDraftWriter", fields: [createdById], references: [id], onDelete: SetNull)
+  sentBy      User?            @relation("EmailDraftSender", fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([status, updatedAt])
+  @@index([inReplyToId])
 }

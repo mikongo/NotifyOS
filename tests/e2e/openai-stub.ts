@@ -2,6 +2,7 @@
 // conversation, not OpenAI's: the real service has to be tried with a real key. The app has no knowledge of this file.
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import { rawEmail, startMailServer } from "../support/mail-server";
 
 const PORT = Number(process.env.OPENAI_STUB_PORT ?? 3199);
 
@@ -17,6 +18,13 @@ function respond(body: { input: Item[]; tools: { name: string }[] }) {
   const call = (name: string, args: unknown) => (body.tools.some((tool) => tool.name === name)
     ? { output: [{ type: "function_call", call_id: "call-1", name, arguments: JSON.stringify(args) }], usage }
     : say(`I have no ${name} tool for you`));
+  if (body.tools.some((tool) => tool.name === "sort_email")) {
+    const urgent = /selected|deadline/i.test(text);
+    const news = /newsletter/i.test(text);
+    const lead = /your services/i.test(text);
+    return call("sort_email", { priority: news ? "IGNORE" : urgent ? "URGENT" : "NEEDS_REPLY", topic: urgent ? "APPLICATION" : lead ? "LEAD" : "OTHER", summary: `The email says: ${text.split("\n\n").slice(1).join(" ").slice(0, 160)}`,
+      ...(news ? {} : { reply: "Hello,\n\nThank you for your email. [CHECK: the day that suits us]" }) });
+  }
   const task = text.match(/task called (.+)$/i);
   if (task) return call("create_task", { title: task[1] });
   const invoice = text.match(/invoice organisation ([0-9a-f-]{36})/i);
@@ -33,6 +41,9 @@ let redeploys = 0;
 
 const paystack = new Map<string, { amount: number; currency: string }>();
 
+const mailPorts = { imap: Number(process.env.MAIL_STAND_IN_IMAP_PORT ?? 0), smtp: Number(process.env.MAIL_STAND_IN_SMTP_PORT ?? 0) };
+const mail = startMailServer(mailPorts);
+
 createServer((req, res) => {
   const chunks: Buffer[] = [];
   req.on("data", (chunk) => chunks.push(chunk));
@@ -42,6 +53,8 @@ createServer((req, res) => {
     const text = Buffer.concat(chunks).toString();
     // A stand-in for the phone makers' push services: it keeps what it was sent, still encrypted, for the test to open.
     if (req.url === "/push" && req.method === "POST") { pushes.push({ body: Buffer.concat(chunks).toString("base64"), authorization: String(req.headers.authorization), urgency: String(req.headers.urgency) }); res.writeHead(201); return res.end(); }
+    if (req.url === "/mail/deliver") return void mail.then((server) => { server.deliver(rawEmail(JSON.parse(text))); json({ ok: true }); });
+    if (req.url === "/mail/sent") return void mail.then((server) => json(server.sent));
     if (req.url === "/push/received") return json(pushes);
     if (req.url === "/paystack/transaction/initialize") {
       const body = JSON.parse(text);

@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@node-rs/argon2", "@prisma/client", "qrcode", "mammoth", "unpdf"],
   // Read from disk when a document is made, so the build has to be told to ship them.
   outputFileTracingIncludes: {
+    "/email/**": ["./assets/letterhead-logo.jpeg"],
     "/api/v1/**": ["./assets/letterhead-logo.jpeg", "./node_modules/@fontsource/gelasio/files/gelasio-latin-{400,700}-normal.woff"],
   },
   async headers() {

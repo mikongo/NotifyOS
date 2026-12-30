@@ -65,6 +65,7 @@ export function integrationStatuses(): IntegrationStatus[] {
       { name: "SMTP_USER", label: "Username", optional: true },
       { name: "SMTP_PASSWORD", label: "Password", optional: true },
       { name: "EMAIL_FROM", label: "Send from", placeholder: "Notify OS <ops@yourcompany.co.ke>" },
+      { name: "IMAP_HOST", label: "Incoming server, if different", optional: true, placeholder: "Same as the SMTP server" },
     ], { note: "Without email, invitation and reset links are shown to the admin to send by hand" }),
     entry("storage", "File storage", "Keeps uploaded documents out of the database", [
       { name: "STORAGE_ENDPOINT", label: "S3 endpoint", placeholder: "https://<project>.storage.supabase.co/storage/v1/s3" },

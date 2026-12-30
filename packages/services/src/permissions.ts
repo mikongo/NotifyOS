@@ -11,6 +11,7 @@ export const PERMISSIONS = [
   "hr.read", "hr.write", "hr.sensitive",
   "documents.read", "documents.write", "documents.approve",
   "tasks.read", "tasks.write",
+  "email.read", "email.write", "email.send",
   "agents.use", "agents.manage",
   "workflows.manage",
   "approvals.decide",

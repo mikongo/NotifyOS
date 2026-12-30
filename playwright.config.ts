@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 // Not 3100: the tests then run beside a dev server there.
 const PORT = 3101;
 const STUB_PORT = 3199;
+// Obeyed only beside the disposable database, so no test can reach a real mailbox.
+const MAIL = { MAIL_STAND_IN_IMAP_PORT: "3197", MAIL_STAND_IN_SMTP_PORT: "3196" };
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -19,7 +21,7 @@ export default defineConfig({
   webServer: [{
     // A stand-in for OpenAI, so the agent and voice paths run end to end without a key or any spending. It only exists here.
     command: "npx tsx tests/e2e/openai-stub.ts",
-    env: { OPENAI_STUB_PORT: String(STUB_PORT) },
+    env: { OPENAI_STUB_PORT: String(STUB_PORT), ...MAIL },
     url: `http://localhost:${STUB_PORT}/health`,
     timeout: 120000,
     reuseExistingServer: false,
@@ -35,7 +37,7 @@ export default defineConfig({
       MPESA_CONSUMER_KEY: "stub", MPESA_CONSUMER_SECRET: "stub", MPESA_SHORTCODE: "174379", MPESA_PASSKEY: "stub", MPESA_CALLBACK_TOKEN: "stub-callback-token", MPESA_BASE_URL: `http://localhost:${STUB_PORT}/mpesa`,
       VERCEL_TOKEN: "stub-vercel-token-not-real", VERCEL_PROJECT_ID: "prj_stub", VERCEL_BASE_URL: `http://localhost:${STUB_PORT}/vercel`,
       // Obeyed only beside the disposable database, so no test can reach a real phone.
-      PUSH_STAND_IN_URL: `http://localhost:${STUB_PORT}/push` },
+      PUSH_STAND_IN_URL: `http://localhost:${STUB_PORT}/push`, ...MAIL },
     url: `http://localhost:${PORT}/api/v1/health`,
     // A production build can take several minutes on a machine short of memory.
     timeout: 600000,

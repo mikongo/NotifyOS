@@ -62,3 +62,7 @@ These cannot be solved in code:
 - Requests use `store: false`. While Talk is on, the microphone's sound goes straight from the browser to OpenAI until it is turned off, including anyone else who can be heard. Tell people nearby. If the live voice cannot connect, recordings pass through the server instead. Neither is stored here. Transcripts are kept as run history.
 - Agent run history and workflow runs have no automatic deletion yet. Set a retention period for them in the retention policy, then have someone remove older rows.
 
+## Company email
+
+- The inbox copies hold senders' names, addresses and what they wrote. Include them in your notice and retention schedule. Turning reading off, or deleting an email in the mailbox, does not delete the copy here.
+- The AI provider receives the text of each email it sorts, except ones a word rule marks as HR, bank or sign-in details. That rule can miss some, so limit `email.read` and tell people not to send such details to this address.

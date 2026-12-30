@@ -100,11 +100,11 @@ const INTERESTS: [string, RegExp][] = [
 
 /** Half an emoji, which the database refuses. */
 const whole = (text: string) => text.replace(/\p{Surrogate}/gu, "");
-const cut = (text: string, max: number) => (text.length > max ? `${whole(text.slice(0, max)).trimEnd()} [shortened]` : text);
+export const cut = (text: string, max: number) => (text.length > max ? `${whole(text.slice(0, max)).trimEnd()} [shortened]` : text);
 
 /** Removes characters that Postgres refuses, or that can hide or reorder text on screen. */
-const plain = (text: string) => whole(text).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
-const oneLine = (text: string) => plain(text).replace(/\s+/g, " ");
+export const plain = (text: string) => whole(text).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+export const oneLine = (text: string) => plain(text).replace(/\s+/g, " ");
 
 const choices = (answer: z.infer<typeof answerValue>) => (typeof answer === "string" ? [answer] : answer.map((part) => (Array.isArray(part) ? part.filter(Boolean).join(", ") : part ?? ""))).map(plain).filter(Boolean);
 

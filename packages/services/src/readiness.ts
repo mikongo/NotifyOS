@@ -14,6 +14,7 @@ const NEEDS = {
   sekani: ["SekaniMessage.dedupeKey", "User.addressAs"],
   fundraising: ["FundingOpportunity.amountSought", "FundingOpportunity.reviewOn", "FundingDraft.documentIds"],
   push: ["PushDevice.serverKey", "PushDelivery.claimedAt"],
+  email: ["InboxEmail.sortAttempts", "EmailDraft.version"],
 } as const;
 export type Feature = keyof typeof NEEDS;
 

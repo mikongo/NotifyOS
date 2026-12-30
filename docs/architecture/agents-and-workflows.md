@@ -101,5 +101,5 @@ On the Sekani page, for anyone with `agents.use`. Other pages have the typed cha
 - **The live voice has only been tested against a stand-in**, with a real WebRTC connection in the browser. How it sounds, how fast it answers and how well it hears people have to be tried with a real key.
 - **Real OpenAI calls were checked by hand on 2026-12-15**, with sample data: every agent answered and used its tools. Voice and vector search were not part of that. The automated tests still use a stand-in, so they cannot notice a change on OpenAI's side.
 - **BullMQ has not run against a real Redis here**, because none is installed. The test exists and runs when `TEST_REDIS_URL` is set.
-- Workflows notify people inside the app. Nothing sends email or messages to clients, because no email provider is integrated.
+- Workflows notify people inside the app. No agent or workflow sends email to clients: the Inbox agent only drafts, and a person approves and sends each one ([email](../email.md)).
 - The voice-activity threshold has only run with a browser's fake microphone, so it may need tuning on real ones.

@@ -26,11 +26,11 @@ Vercel runs the web app. It cannot run the background worker, so plan for both.
 
 ## Features waiting for the database update
 
-Fundraising, HR checklists and assets, deal playbooks, team activity, department leads and Sekani's messages (with "sir" or "miss") and phone notifications are live before their tables exist. Until then their screens open empty with a notice and refuse to save; everything else works as before.
+Fundraising, HR checklists and assets, deal playbooks, team activity, department leads and Sekani's messages (with "sir" or "miss") phone notifications and [email](email.md) are live before their tables exist. Until then their screens open empty with a notice and refuse to save; everything else works as before.
 
 To switch them on:
 
 1. Back up the live database.
-2. From `main`, with `DATABASE_URL` and `DIRECT_URL` set to the live database, run `npx prisma migrate deploy`. It runs nine migrations. They only add tables, columns, roles and permissions; nothing is removed or rewritten.
+2. From `main`, with `DATABASE_URL` and `DIRECT_URL` set to the live database, run `npx prisma migrate deploy`. It runs ten migrations. They only add tables, columns, roles and permissions; nothing is removed or rewritten.
 3. Wait 30 seconds and reload. No new release is needed. Sign-in times are recorded from each person's next sign-in.
 4. Set `CRON_SECRET` in Vercel and redeploy, so the daily fundraising reminders and Sekani's three daily checks run. The Sekani times in `vercel.json` are 08:00, 13:00 and 17:00 Nairobi; if you change them on the page, change them there too.
