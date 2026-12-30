@@ -44,6 +44,7 @@ Done: Phases 1-8 (see docs/architecture/backend.md). Existing, tested: accountin
 - Sekani's judgements (sekani-monitor.ts) are counted from saved records by written rules, never by a model. No records means "unknown", never "on track". People are judged only on their own tasks, never HR data.
 - What Sekani tells someone is private: notifications and emails say only that there is a message. Any role can open /ai for its own messages; agents.use gates the rest.
 - Sekani says sir or miss only from User.addressAs, which a person or an admin sets. Never infer it from a name.
+- Sekani's live voice goes only through sekani-live.ts: the browser never gets the OpenAI key, and every tool it asks for is decided on the server by the same checks as a typed request. Talk stays on until the person turns it off. OpenAI retires speech models often: check its deprecations page when changing one.
 - "Hi Sekani" is off until the person switches it on, and only listens while the tab is in front.
 - Google Form responses enter only through google-form.ts, after the signature check. Answers are untrusted text: they never change an existing record, and a repeat must never make a second lead.
 - Social posting goes through social.ts: a person with marketing.approve, the exact approved versions, once only. Agents get no posting tool.

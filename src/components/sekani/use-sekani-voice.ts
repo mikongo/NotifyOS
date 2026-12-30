@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RunResult, ToolCall } from "@/components/agents/types";
 import { api, ApiError } from "@/lib/client/api";
 import { holdIdle } from "@/lib/client/busy";
+import { connectLive, type LiveSession } from "./live-session";
+import { speechParts } from "./speech-parts";
 
 export type Phase = "idle" | "requesting" | "listening" | "transcribing" | "thinking" | "speaking";
 export type VoiceTurn = { key: string; role: "you" | "sekani"; text: string; at: Date; calls: ToolCall[] };
@@ -12,10 +14,15 @@ export type Meter = { level: () => number; bars: (count: number) => number[] };
 
 // Quiet room noise sits well under this; speech goes well over it. Measured as average distance from silence, 0 to 1.
 const SPEECH_LEVEL = 0.03;
-const SILENCE_TO_STOP_MS = 1500;
+const SILENCE_TO_STOP_MS = 900;
 const NOTHING_SAID_MS = 8000;
 const MAX_RECORDING_MS = 30000;
 const MAX_SPEECH_CHARS = 4000;
+/** A live conversation that drops this soon was never working, so it is not tried again and again. */
+const STEADY_MS = 30_000;
+const MAX_RECONNECTS = 2;
+/** Reasons that would stop the recorded way too. */
+const NO_FALLBACK = new Set(["forbidden", "unauthenticated", "conflict", "not_configured", "rate_limited", "openai_rejected"]);
 
 function recorderType() {
   return ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((type) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type)) ?? "";
@@ -32,12 +39,24 @@ type Options = {
   browserVoice?: boolean;
 };
 
-/** One spoken conversation. It records one thing at a time, only when asked, and releases the microphone after each. */
+/**
+ * One spoken conversation. Talk stays on, listening again after every reply, until the person turns it off. It uses the
+ * live voice; if that cannot connect it records each thing said, sends it, and reads out the reply, which is slower.
+ */
 export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = false, browserVoice = false }: Options) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [turns, setTurns] = useState<VoiceTurn[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [clips, setClips] = useState<string[]>([]);
+  const [talking, setTalking] = useState(false);
+  /** True while the slower, recorded way is in use. */
+  const [recorded, setRecorded] = useState(false);
+  const live = useRef<LiveSession | null>(null);
+  const liveMicrophone = useRef<MediaStream | null>(null);
+  const liveAudio = useRef<{ context: AudioContext; mine: AnalyserNode; theirs: AnalyserNode } | null>(null);
+  const phaseNow = useRef<Phase>("idle");
+  phaseNow.current = phase;
+  const endPlayback = useRef<(() => void) | null>(null);
   const conversation = useRef<string | undefined>(undefined);
   const finishRecording = useRef<((keep: boolean) => void) | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
@@ -55,24 +74,58 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
     setTurns((current) => [...current.slice(-39), { key, role, text, calls, at: new Date() }]);
   }, []);
 
+  /** Adds a turn, or changes the words of one already shown. No words takes it away. */
+  const putTurn = useCallback((key: string, role: VoiceTurn["role"], text: string | null, calls: ToolCall[] = []) => {
+    setTurns((current) => {
+      const at = current.findIndex((turn) => turn.key === key);
+      if (at < 0) return text === "" ? current : [...current.slice(-39), { key, role, text: text ?? "", calls, at: new Date() }];
+      const next = { ...current[at], text: text ?? current[at].text, calls: [...current[at].calls, ...calls] };
+      return next.text || next.calls.length ? current.with(at, next) : current.toSpliced(at, 1);
+    });
+  }, []);
+
   const silence = useCallback(() => {
     player.current?.pause();
+    endPlayback.current?.();
     pulse.current.on = false;
     if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   }, []);
 
-  /** Stops everything at once: recording is thrown away, and an answer still on its way will not be spoken. */
-  const stop = useCallback(() => {
+  /** Ends what is happening now. Recording is thrown away, and an answer still on its way will not be spoken. */
+  const halt = useCallback(() => {
     epoch.current++;
     finishRecording.current?.(false);
     silence();
     setPhase("idle");
   }, [silence]);
 
+  const endLive = useCallback(() => {
+    live.current?.end();
+    live.current = null;
+    liveMicrophone.current?.getTracks().forEach((track) => track.stop());
+    liveMicrophone.current = null;
+    void liveAudio.current?.context.close();
+    liveAudio.current = null;
+  }, []);
+
+  /** Turns Talk off and lets go of the microphone. */
+  const stop = useCallback(() => {
+    setTalking(false);
+    setRecorded(false);
+    endLive();
+    halt();
+  }, [endLive, halt]);
+
+  /** Cuts Sekani short. If Talk is on, it goes straight back to listening. */
+  const interrupt = useCallback(() => {
+    if (live.current) { live.current.interrupt(); setPhase("listening"); } else halt();
+  }, [halt]);
+
   // Strict Mode unmounts and remounts once; everything here can start again afterwards.
-  useEffect(() => () => { epoch.current++; finishRecording.current?.(false); silence(); }, [silence]);
+  useEffect(() => () => { epoch.current++; finishRecording.current?.(false); endLive(); silence(); setTalking(false); setPhase("idle"); }, [endLive, silence]);
   useEffect(() => () => { void audio.current?.context.close(); audio.current = null; player.current = null; }, []);
-  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+  useEffect(() => () => clips.forEach((clip) => URL.revokeObjectURL(clip)), [clips]);
+  useEffect(() => live.current?.mute(!spoken), [spoken]);
   // The idle screen never covers a voice conversation.
   useEffect(() => (phase === "idle" ? undefined : holdIdle()), [phase]);
 
@@ -89,23 +142,23 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
     audio.current = { context, analyser };
   }, []);
 
+  /** Plays one clip to its end. False means the browser refused to start it. */
   const play = useCallback(async (url: string) => {
     const mine = epoch.current;
     const element = player.current ?? new Audio();
     player.current = element;
     element.src = url;
-    element.onended = () => setPhase((current) => (current === "speaking" ? "idle" : current));
     setPhase("speaking");
     await measure(element);
     if (mine !== epoch.current) return true;
+    const ended = new Promise<void>((resolve) => { endPlayback.current = resolve; element.onended = () => resolve(); element.onerror = () => resolve(); });
     try {
       await element.play();
-      return true;
     } catch {
-      if (mine !== epoch.current) return true;
-      setPhase("idle");
-      return false;
+      return mine !== epoch.current;
     }
+    await ended;
+    return true;
   }, [measure]);
 
   const speakInBrowser = useCallback((text: string) => {
@@ -135,42 +188,59 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
   const speak = useCallback(async (text: string, serverVoice = true) => {
     const mine = epoch.current;
     let problem = "The browser would not play the reply. Press play to hear it.";
+    const parts = speechParts(text.slice(0, MAX_SPEECH_CHARS));
+    let done = 0;
     if (serverVoice) {
-      try {
-        const response = await fetch("/api/v1/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text.slice(0, MAX_SPEECH_CHARS) }) });
+      // All asked for at once, and played in order, so the first words are not held up by the last.
+      const sounds = parts.map(async (part) => {
+        const response = await fetch("/api/v1/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: part }) });
         if (!response.ok) {
           const json = await response.json().catch(() => null);
           throw new ApiError(json?.error?.code ?? "error", json?.error?.message ?? "Something went wrong");
         }
-        const url = URL.createObjectURL(await response.blob());
-        if (mine !== epoch.current) return URL.revokeObjectURL(url);
-        setAudioUrl(url);
-        if (await play(url)) return;
+        return URL.createObjectURL(await response.blob());
+      });
+      sounds.forEach((sound) => sound.catch(() => undefined));
+      const ready: string[] = [];
+      try {
+        for (const sound of sounds) {
+          const url = await sound;
+          ready.push(url);
+          if (mine !== epoch.current || !await play(url)) break;
+          done++;
+        }
       } catch (err) {
         problem = `The reply is on screen, but could not be spoken: ${err instanceof Error ? err.message : "Something went wrong"}`;
       }
+      if (mine !== epoch.current) return void Promise.allSettled(sounds).then((all) => all.forEach((sound) => sound.status === "fulfilled" && URL.revokeObjectURL(sound.value)));
+      setClips(ready);
+      if (done === parts.length) return setPhase("idle");
     }
     if (mine !== epoch.current) return;
-    if (browserVoice && speakInBrowser(text)) return;
+    if (browserVoice && speakInBrowser(parts.slice(done).join(" "))) return;
     setPhase("idle");
     setError(browserVoice ? "It is on screen, but this browser has no voice to read it with." : problem);
   }, [browserVoice, play, speakInBrowser]);
 
   /** Something Sekani already has to say, such as a briefing. No agent is asked. */
   const say = useCallback(async (text: string, options: { serverVoice?: boolean; aloud?: boolean } = {}) => {
-    stop();
+    const aloud = spokenNow.current && options.aloud !== false;
     setError(null);
-    setAudioUrl(null);
+    // A live conversation already has the voice, and its own transcript.
+    if (aloud && live.current) return live.current.read(text);
     addTurn("sekani", text);
-    if (!spokenNow.current || options.aloud === false) return;
+    if (live.current) return live.current.tell(`This was just shown to them on screen as your words: ${text}`);
+    if (!aloud) return;
+    halt();
+    setClips([]);
     setPhase("thinking");
     await speak(text, options.serverVoice);
-  }, [addTurn, speak, stop]);
+  }, [addTurn, halt, speak]);
 
   const ask = useCallback(async (text: string, source: "VOICE" | "CHAT") => {
     const mine = epoch.current;
     setPhase("thinking");
-    setAudioUrl(null);
+    setClips([]);
     addTurn("you", text);
     const run = await api<RunResult>(`/api/v1/agents/${agentKey}/runs`, { method: "POST", body: { message: text, conversationId: conversation.current, source, page } });
     conversation.current = run.conversationId;
@@ -188,11 +258,12 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
   }, []);
 
   const send = useCallback(async (text: string) => {
-    stop();
     setError(null);
+    if (live.current) { addTurn("you", text); return live.current.ask(text); }
+    halt();
     const mine = epoch.current;
     try { await ask(text, "CHAT"); } catch (err) { failed(mine, err); }
-  }, [ask, failed, stop]);
+  }, [addTurn, ask, failed, halt]);
 
   const handleRecording = useCallback(async (blob: Blob, mine: number) => {
     setPhase("transcribing");
@@ -209,21 +280,33 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
     }
   }, [ask, failed]);
 
-  const listen = useCallback(async () => {
-    stop();
-    setError(null);
-    const mine = epoch.current;
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return setError("This browser cannot record audio. Type below instead.");
-    setPhase("requesting");
-    let stream: MediaStream;
+  /** Null means it could not be opened, or the person stopped or left while the browser was asking. */
+  const openMicrophone = useCallback(async (mine: number) => {
+    let problem = "This browser cannot record audio. Type below instead.";
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        if (mine === epoch.current) return stream;
+        stream.getTracks().forEach((track) => track.stop());
+        return null;
+      }
     } catch (err) {
       const denied = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError");
-      return failed(mine, new Error(denied ? "Microphone access is blocked. Allow it in your browser's site settings, or type below." : "No microphone could be opened. Type below instead."));
+      problem = denied ? "Microphone access is blocked. Allow it in your browser's site settings, or type below." : "No microphone could be opened. Type below instead.";
     }
-    // The person stopped or left while the browser was asking.
-    if (mine !== epoch.current) return stream.getTracks().forEach((track) => track.stop());
+    if (mine !== epoch.current) return null;
+    stop();
+    setError(problem);
+    return null;
+  }, [stop]);
+
+  /** The slower way: records one thing said, then sends it. */
+  const record = useCallback(async () => {
+    const mine = ++epoch.current;
+    if (typeof MediaRecorder === "undefined") { stop(); return setError("This browser cannot record audio. Type below instead."); }
+    setPhase("requesting");
+    const stream = await openMicrophone(mine);
+    if (!stream) return;
 
     const type = recorderType();
     const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
@@ -260,7 +343,9 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
       analyser.getByteTimeDomainData(samples);
       const now = Date.now();
       if (loudness(samples) > SPEECH_LEVEL) lastSpeech = now;
-      if ((lastSpeech && now - lastSpeech > SILENCE_TO_STOP_MS) || (!lastSpeech && now - startedAt > NOTHING_SAID_MS) || now - startedAt > MAX_RECORDING_MS) finish(true);
+      if (lastSpeech && (now - lastSpeech > SILENCE_TO_STOP_MS || now - startedAt > MAX_RECORDING_MS)) finish(true);
+      // Silence is thrown away, not sent, and listening starts afresh.
+      else if (!lastSpeech && now - startedAt > NOTHING_SAID_MS) { finish(false); setPhase("idle"); }
     };
     const tick = () => { check(); if (!finished) frame = requestAnimationFrame(tick); };
     // Animation frames stop in a background tab, so this keeps the time limits true there.
@@ -276,12 +361,84 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
     };
     recorder.start();
     setPhase("listening");
-  }, [failed, handleRecording, stop]);
+  }, [failed, handleRecording, openMicrophone, stop]);
+
+  /** Turns Talk on. It stays on until `stop`. */
+  const listen = useCallback(async ({ greet = false }: { /** Says something first, for someone who called its name. */ greet?: boolean } = {}) => {
+    stop();
+    setError(null);
+    setTalking(true);
+    const mine = epoch.current;
+    let reconnects = 0;
+    const connect = async (hello: boolean): Promise<void> => {
+      setPhase("requesting");
+      const stream = await openMicrophone(mine);
+      if (!stream) return;
+      liveMicrophone.current = stream;
+      const since = Date.now();
+      try {
+        const session = await connectLive({
+          microphone: stream, page, conversationId: conversation.current, greet: hello, muted: !spokenNow.current,
+          handlers: {
+            onState: (state) => { if (mine === epoch.current) setPhase(state); },
+            onTurn: ({ key, role, text }) => putTurn(key, role, text),
+            onTools: (key, calls) => putTurn(key, "sekani", null, calls),
+            // Live sessions end after an hour, and networks drop. The conversation picks up where it was.
+            onLost: () => {
+              if (mine !== epoch.current) return;
+              endLive();
+              reconnects = Date.now() - since > STEADY_MS ? 1 : reconnects + 1;
+              if (reconnects <= MAX_RECONNECTS) return void connect(false);
+              stop();
+              setError("The live voice keeps dropping. Check your connection, then press Talk again.");
+            },
+          },
+        });
+        if (mine !== epoch.current) { session.end(); return stream.getTracks().forEach((track) => track.stop()); }
+        live.current = session;
+        conversation.current = session.conversationId;
+        session.mute(!spokenNow.current);
+        const context = new AudioContext();
+        const analyse = (source: MediaStream) => { const node = context.createAnalyser(); node.fftSize = 1024; if (source.getAudioTracks().length) context.createMediaStreamSource(source).connect(node); return node; };
+        liveAudio.current = { context, mine: analyse(stream), theirs: analyse(session.sound) };
+        setPhase((current) => (current === "requesting" ? "listening" : current));
+      } catch (err) {
+        stream.getTracks().forEach((track) => track.stop());
+        if (mine !== epoch.current) return;
+        endLive();
+        if (err instanceof ApiError && NO_FALLBACK.has(err.code)) { stop(); return setError(err.message); }
+        setError(`The live voice could not connect, so I will be a little slower to answer. (${err instanceof Error ? err.message : "No reason given"})`);
+        setRecorded(true);
+        void record();
+      }
+    };
+    await connect(greet);
+  }, [endLive, openMicrophone, page, putTurn, record, stop]);
+
+  // The recorded way does one thing at a time, so this keeps Talk on between them.
+  useEffect(() => {
+    if (!talking || !recorded || phase !== "idle") return;
+    const timer = setTimeout(() => void record(), 150);
+    return () => clearTimeout(timer);
+  }, [phase, record, recorded, talking]);
+
+  // The end of Sekani's sound is judged by ear, in case the message saying so never comes.
+  useEffect(() => {
+    if (phase !== "speaking" || !live.current) return;
+    let heardAt = performance.now();
+    const samples = new Uint8Array(1024);
+    const timer = setInterval(() => {
+      liveAudio.current?.theirs.getByteTimeDomainData(samples);
+      if (loudness(samples) > 0.004) heardAt = performance.now();
+      if (performance.now() - heardAt > 2500) setPhase((current) => (current === "speaking" && live.current ? "listening" : current));
+    }, 250);
+    return () => clearInterval(timer);
+  }, [phase]);
 
   const finishListening = useCallback(() => finishRecording.current?.(true), []);
 
   const [meter] = useState<Meter>(() => {
-    const source = () => microphone.current ?? (player.current && !player.current.paused ? audio.current?.analyser ?? null : null);
+    const source = () => (liveAudio.current ? (phaseNow.current === "speaking" ? liveAudio.current.theirs : liveAudio.current.mine) : null) ?? microphone.current ?? (player.current && !player.current.paused ? audio.current?.analyser ?? null : null);
     // The browser's own voice cannot be measured, so its movement follows the words it reports.
     const word = () => (pulse.current.on ? 0.25 + 0.6 * Math.exp(-(performance.now() - pulse.current.at) / 180) : 0);
     return {
@@ -304,10 +461,21 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
     };
   });
 
-  const updateCall = useCallback((id: string, status: string, callError: string | null) => setTurns((current) => current.map((turn) => ({ ...turn, calls: turn.calls.map((call) => (call.id === id ? { ...call, status, error: callError } : call)) }))), []);
-  const replay = useCallback(async () => { if (audioUrl && !await play(audioUrl)) setError("The browser would not play the reply. Press play to hear it."); }, [audioUrl, play]);
+  const updateCall = useCallback((id: string, status: string, callError: string | null) => {
+    live.current?.tell(`They answered on screen, and the action waiting for them is now ${status}${callError ? `: ${callError}` : ""}.`);
+    setTurns((current) => current.map((turn) => ({ ...turn, calls: turn.calls.map((call) => (call.id === id ? { ...call, status, error: callError } : call)) })));
+  }, []);
+  const replay = useCallback(async () => {
+    halt();
+    const mine = epoch.current;
+    for (const clip of clips) {
+      if (!await play(clip) && mine === epoch.current) { setPhase("idle"); return setError("The browser would not play the reply. Press play to hear it."); }
+      if (mine !== epoch.current) return;
+    }
+    setPhase("idle");
+  }, [clips, halt, play]);
 
-  return { phase, turns, error, audioUrl, meter, listen, finishListening, stop, say, send, replay, updateCall };
+  return { phase, talking, recorded, turns, error, canReplay: clips.length > 0 && !talking, meter, listen, finishListening, interrupt, stop, say, send, replay, updateCall };
 }
 
 const loudness = (samples: Uint8Array) => samples.reduce((sum, sample) => sum + Math.abs(sample - 128), 0) / samples.length / 128;

@@ -1,5 +1,6 @@
 // A stand-in for OpenAI, Paystack, M-Pesa and Vercel, used only by the Playwright tests so they run with no key and no spending. It proves our side of the
 // conversation, not OpenAI's: the real service has to be tried with a real key. The app has no knowledge of this file.
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.OPENAI_STUB_PORT ?? 3199);
@@ -56,8 +57,43 @@ createServer((req, res) => {
     if (req.method === "POST" && req.url?.startsWith("/vercel/v13/deployments")) { redeploys += 1; return json({ ...deployment, uid: "dpl_stubnew", state: "QUEUED" }); }
     if (req.url === "/v1/responses") return json(respond(JSON.parse(Buffer.concat(chunks).toString())));
     if (req.url === "/v1/audio/transcriptions") return json({ text: "Please create a task called Voice task" });
-    if (req.url === "/v1/audio/speech") { res.writeHead(200, { "Content-Type": "audio/mpeg" }); return res.end(Buffer.alloc(64)); }
+    // Refuses unless a test's offer asks for the live voice, so the other tests cover the slower, recorded way.
+    if (req.url === "/v1/realtime/calls" && text.includes("s=live-voice-test")) { res.writeHead(201, { "Content-Type": "application/sdp" }); return res.end("v=0 stub answer"); }
     res.writeHead(404);
     res.end();
+  });
+}).on("upgrade", (req, socket) => {
+  // Reading aloud: half a second of silence, and the words it was given.
+  const accept = createHash("sha1").update(`${req.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  const send = (event: unknown) => {
+    const body = Buffer.from(JSON.stringify(event));
+    const head = body.length < 126 ? Buffer.from([0x81, body.length]) : Buffer.from([0x81, 126, body.length >> 8, body.length & 255]);
+    socket.write(Buffer.concat([head, body]));
+  };
+  let words = "";
+  let waiting = Buffer.alloc(0);
+  socket.on("error", () => undefined);
+  socket.on("data", (chunk) => {
+    waiting = Buffer.concat([waiting, chunk]);
+    for (;;) {
+      if (waiting.length < 2) return;
+      const long = (waiting[1] & 127) === 126;
+      const start = long ? 4 : 2;
+      if (waiting.length < start + 4) return;
+      const length = long ? waiting.readUInt16BE(2) : waiting[1] & 127;
+      if (waiting.length < start + 4 + length) return;
+      const mask = waiting.subarray(start, start + 4);
+      const body = Buffer.from(waiting.subarray(start + 4, start + 4 + length)).map((byte, at) => byte ^ mask[at % 4]);
+      const close = (waiting[0] & 15) === 8;
+      waiting = waiting.subarray(start + 4 + length);
+      if (close) return void socket.end();
+      const event = JSON.parse(Buffer.from(body).toString());
+      if (event.type === "conversation.item.create") words = event.item.content[0].text;
+      if (event.type !== "response.create") continue;
+      for (let i = 0; i < 12; i++) send({ type: "response.output_audio.delta", delta: Buffer.alloc(2000).toString("base64") });
+      send({ type: "response.output_audio_transcript.done", transcript: words });
+      send({ type: "response.done", response: { status: "completed" } });
+    }
   });
 }).listen(PORT, "localhost");

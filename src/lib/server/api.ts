@@ -18,7 +18,7 @@ import { getCurrentUser } from "./session";
  */
 
 type RouteContext = { params: Promise<Record<string, string>> };
-type Limit = { limit: number; windowSeconds: number };
+type Limit = { limit: number; windowSeconds: number; /** Counts this route on its own, not with every other route that needs the same permission. */ name?: string };
 
 type Options<B extends ZodTypeAny | undefined, Q extends ZodTypeAny | undefined> = {
   body?: B;
@@ -125,7 +125,7 @@ export function secured<B extends ZodTypeAny | undefined = undefined, Q extends 
     const user = await getCurrentUser();
     if (!user) throw unauthenticated();
     if (config.permission !== "authenticated" && !hasPermission(user, config.permission)) throw forbidden();
-    if (config.rateLimit) await limit(`api:${user.id}:${config.permission}`, config.rateLimit);
+    if (config.rateLimit) await limit(`api:${user.id}:${config.rateLimit.name ?? config.permission}`, config.rateLimit);
     return { user };
   }, handler);
 }

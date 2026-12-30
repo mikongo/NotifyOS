@@ -4,7 +4,7 @@ import { secured } from "@/lib/server/api";
 
 const body = z.object({ text: z.string().trim().min(1).max(MAX_SPEECH_CHARS) });
 
-export const POST = secured({ permission: "agents.use", body, rateLimit: { limit: 60, windowSeconds: 60 } }, async ({ body }) => {
+export const POST = secured({ permission: "agents.use", body, rateLimit: { limit: 120, windowSeconds: 60, name: "voice.speak" } }, async ({ body }) => {
   const audio = await speakText(body.text);
-  return new Response(audio as BodyInit, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
+  return new Response(audio as BodyInit, { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } });
 });

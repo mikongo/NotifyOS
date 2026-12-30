@@ -4,7 +4,7 @@ import { AGENT_DEFINITIONS } from "../../packages/services/src/agent-registry";
 import { toolsFor } from "../../packages/services/src/agent-runner";
 import { AGENT_TOOLS, findTool, toolJsonSchema } from "../../packages/services/src/agent-tools";
 import { AppError } from "../../packages/services/src/errors";
-import { audioExtension, costOf, functionCalls, MODEL_PRICES, openAiResponses, outputText, speakText, transcribeAudio } from "../../packages/services/src/openai";
+import { audioExtension, costOf, functionCalls, MODEL_PRICES, openAiResponses, outputText, transcribeAudio } from "../../packages/services/src/openai";
 import { PERMISSIONS, ROLE_PERMISSIONS } from "../../packages/services/src/permissions";
 import { redisConnection } from "../../packages/services/src/workflow-worker";
 
@@ -74,7 +74,6 @@ describe("OpenAI client", () => {
   it.each([
     ["responses", () => openAiResponses(failing(200))({ model: "m", instructions: "", input: [], tools: [] })],
     ["transcription", () => transcribeAudio(new Uint8Array(4), "audio/webm", failing(200))],
-    ["speech", () => speakText("hi", failing(200))],
   ])("%s says the key is missing, and never calls out", async (_name, call) => {
     process.env.OPENAI_API_KEY = "";
     const error = await call().catch((err) => err) as AppError;

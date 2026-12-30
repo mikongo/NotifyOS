@@ -2,7 +2,7 @@
 
 import { ArrowUp, Loader2, Mic, Play, Square, Volume2, VolumeX, X } from "@/components/icons";
 import { usePathname } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { SekaniMark } from "@/components/agents/sekani-mark";
 import { ToolCallList } from "@/components/agents/tool-call-list";
 import { Alert } from "@/components/forms";
@@ -11,21 +11,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const PHASE_TEXT: Record<Phase, string> = {
-  idle: "Press the microphone and speak, or type below.",
-  requesting: "Asking for your microphone...",
-  listening: "Listening. It stops when you stop talking.",
+  idle: "Press the microphone and talk, or type below.",
+  requesting: "One moment, connecting...",
+  listening: "Listening. It stays on until you turn it off.",
   transcribing: "Turning your speech into text...",
-  thinking: "Working on it...",
+  thinking: "Thinking...",
   speaking: "Speaking the reply...",
 };
 
-/** Records one thing at a time, only after a press. The microphone is released as soon as each recording ends. */
+/** Listens only after a press, then stays on, across pages too, until it is turned off or closed. */
 export function VoiceAssistant({ agentKey = "guide" }: { agentKey?: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [spoken, setSpoken] = useState(true);
-  const { phase, turns, error, audioUrl, listen, finishListening, stop, send, replay, updateCall } = useSekaniVoice({ agentKey, spoken });
+  const page = /^\/[A-Za-z0-9/_-]*$/.test(pathname) ? pathname : undefined;
+  const { phase, talking, recorded, turns, error, canReplay, listen, finishListening, interrupt, stop, send, replay, updateCall } = useSekaniVoice({ agentKey, spoken, page });
+  // The Sekani page has its own microphone, so this one must never stay on behind it.
+  useEffect(() => { if (pathname === "/ai") { stop(); setOpen(false); } }, [pathname, stop]);
   const asked = turns.findLastIndex((turn) => turn.role === "you");
   const transcript = turns[asked]?.text ?? null;
   const reply = turns.slice(asked + 1).at(-1) ?? null;
@@ -40,7 +43,6 @@ export function VoiceAssistant({ agentKey = "guide" }: { agentKey?: string }) {
 
   const busy = phase === "requesting" || phase === "transcribing" || phase === "thinking";
 
-  // The Sekani page has its own microphone.
   if (pathname === "/ai") return null;
 
   return (
@@ -53,19 +55,20 @@ export function VoiceAssistant({ agentKey = "guide" }: { agentKey?: string }) {
               <h2 className="text-sm font-semibold">Sekani</h2>
               <p className="text-xs text-muted-foreground">Voice</p>
             </div>
-            <Button size="icon" variant="ghost" className="rounded-full" aria-label={spoken ? "Turn spoken replies off" : "Turn spoken replies on"} aria-pressed={spoken} onClick={() => { setSpoken(!spoken); if (spoken && phase === "speaking") stop(); }}>
+            <Button size="icon" variant="ghost" className="rounded-full" aria-label={spoken ? "Turn spoken replies off" : "Turn spoken replies on"} aria-pressed={spoken} onClick={() => { setSpoken(!spoken); if (spoken && phase === "speaking" && !talking) stop(); }}>
               {spoken ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
             </Button>
-            <Button size="icon" variant="ghost" className="rounded-full" aria-label="Close Sekani" onClick={() => setOpen(false)}><X className="size-4" /></Button>
+            <Button size="icon" variant="ghost" className="rounded-full" aria-label="Close Sekani" onClick={() => { stop(); setOpen(false); }}><X className="size-4" /></Button>
           </div>
 
           <div className="flex flex-col items-center gap-3 py-2">
             <div className="flex items-center gap-2">
-              {phase === "listening"
-                ? <Button size="icon" variant="destructive" aria-label="Stop recording" className="size-16 rounded-full ring-4 ring-destructive/25 motion-safe:animate-pulse" onClick={finishListening}><Square className="size-6" /></Button>
+              {talking
+                ? <Button size="icon" variant="destructive" aria-label="Turn off the microphone" className="size-16 rounded-full ring-4 ring-destructive/25 motion-safe:animate-pulse" onClick={stop}><Mic className="size-6" /></Button>
                 : <Button size="icon" aria-label="Start talking" className="size-16 rounded-full" disabled={busy} onClick={() => void listen()}>{busy ? <Loader2 className="size-6 animate-spin" /> : <Mic className="size-6" />}</Button>}
-              {phase === "speaking" && <Button variant="outline" className="gap-2 rounded-full" onClick={stop}><Square className="size-4" /> Stop</Button>}
-              {phase !== "speaking" && audioUrl && <Button variant="outline" className="gap-2 rounded-full" onClick={() => void replay()}><Play className="size-4" /> Replay</Button>}
+              {recorded && phase === "listening" && <Button variant="outline" className="gap-2 rounded-full" onClick={finishListening}><ArrowUp className="size-4" /> Send now</Button>}
+              {phase === "speaking" && <Button variant="outline" className="gap-2 rounded-full" onClick={interrupt}><Square className="size-4" /> {talking ? "Skip" : "Stop"}</Button>}
+              {phase !== "speaking" && canReplay && <Button variant="outline" className="gap-2 rounded-full" onClick={() => void replay()}><Play className="size-4" /> Replay</Button>}
             </div>
             <p role="status" className="text-center text-xs text-muted-foreground" data-testid="voice-status">{PHASE_TEXT[phase]}</p>
           </div>
@@ -86,7 +89,7 @@ export function VoiceAssistant({ agentKey = "guide" }: { agentKey?: string }) {
           </form>
         </section>
       )}
-      <Button size="icon" className="pointer-events-auto size-12 rounded-full shadow-lg" aria-label={open ? "Hide Sekani" : "Talk to Sekani"} aria-expanded={open} onClick={() => setOpen(!open)} data-testid="voice-toggle">
+      <Button size="icon" className="pointer-events-auto size-12 rounded-full shadow-lg" aria-label={open ? "Hide Sekani" : "Talk to Sekani"} aria-expanded={open} onClick={() => { if (open) stop(); setOpen(!open); }} data-testid="voice-toggle">
         <Mic className="size-5" />
       </Button>
     </div>

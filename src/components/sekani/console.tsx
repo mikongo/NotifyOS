@@ -20,8 +20,8 @@ import { recognitionClass, WAKE_BLOCKED_EVENT, WAKE_EVENT, WAKE_PENDING } from "
 
 const REFRESH_MS = 60_000;
 const PHASE_TEXT: Record<Phase, string> = {
-  idle: "On watch", requesting: "Asking for your microphone...", listening: "Listening. I stop when you stop talking.",
-  transcribing: "Writing down what you said...", thinking: "Working on it...", speaking: "Speaking",
+  idle: "On watch", requesting: "One moment, connecting...", listening: "I'm listening",
+  transcribing: "Writing down what you said...", thinking: "Thinking...", speaking: "Speaking",
 };
 
 const quiet = "inline-flex items-center justify-center gap-2 rounded-full border border-(--hud-line) px-3.5 py-2 text-sm text-(--hud-text) transition-colors hover:bg-(--hud-line)/60 focus-visible:ring-2 focus-visible:ring-(--hud-glow) focus-visible:outline-none disabled:opacity-45";
@@ -63,7 +63,7 @@ export function SekaniConsole({ canTalk, serverVoice }: { canTalk: boolean; /** 
   const known = useRef<Set<string> | null>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const voice = useSekaniVoice({ page: "/ai", spoken: sound, speakTyped: true, browserVoice: true });
-  const { phase, listen, stop, say } = voice;
+  const { phase, talking, listen, stop, say } = voice;
   const busy = phase === "requesting" || phase === "transcribing" || phase === "thinking";
 
   const load = useCallback(async () => {
@@ -92,26 +92,27 @@ export function SekaniConsole({ canTalk, serverVoice }: { canTalk: boolean; /** 
   useEffect(() => setCanWake(Boolean(recognitionClass())), []);
   useEffect(() => { transcript.current?.scrollTo({ top: transcript.current.scrollHeight }); }, [voice.turns.length]);
 
-  const talk = useCallback(() => {
+  const talk = useCallback((greet: boolean) => {
     if (sound) void playTone("wake");
-    void listen();
+    void listen({ greet });
   }, [listen, sound]);
 
   // "Hi Sekani", said here or on the page they came from.
   useEffect(() => {
     if (!canTalk || !serverVoice || paused) return;
     const blocked = () => setProblem("The browser blocked the microphone, so I cannot listen for my name. Allow it in the site settings.");
-    window.addEventListener(WAKE_EVENT, talk);
+    const called = () => talk(true);
+    window.addEventListener(WAKE_EVENT, called);
     window.addEventListener(WAKE_BLOCKED_EVENT, blocked);
     // After a moment, so Strict Mode's first pass does not use it up.
     const timer = setTimeout(() => {
       try {
         const woken = Number(window.sessionStorage.getItem(WAKE_PENDING));
         window.sessionStorage.removeItem(WAKE_PENDING);
-        if (woken && Date.now() - woken < 15_000) talk();
+        if (woken && Date.now() - woken < 15_000) talk(true);
       } catch { /* storage can be blocked */ }
     }, 50);
-    return () => { clearTimeout(timer); window.removeEventListener(WAKE_EVENT, talk); window.removeEventListener(WAKE_BLOCKED_EVENT, blocked); };
+    return () => { clearTimeout(timer); window.removeEventListener(WAKE_EVENT, called); window.removeEventListener(WAKE_BLOCKED_EVENT, blocked); };
   }, [canTalk, serverVoice, paused, talk]);
 
   function togglePause() {
@@ -159,7 +160,7 @@ export function SekaniConsole({ canTalk, serverVoice }: { canTalk: boolean; /** 
         </div>
         <Clock />
         <div className="flex gap-2">
-          <button type="button" className={cn(quiet, "size-10 p-0")} aria-pressed={sound} aria-label={sound ? "Turn sound off" : "Turn sound on"} onClick={() => { if (sound) stop(); setSound(!sound); }}>
+          <button type="button" className={cn(quiet, "size-10 p-0")} aria-pressed={sound} aria-label={sound ? "Turn sound off" : "Turn sound on"} onClick={() => { if (sound && !talking) stop(); setSound(!sound); }}>
             {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
           </button>
           <button type="button" className={cn(quiet, paused && "bg-(--hud-glow) text-(--hud-bg) hover:bg-(--hud-glow)/85")} onClick={togglePause}>
@@ -175,12 +176,14 @@ export function SekaniConsole({ canTalk, serverVoice }: { canTalk: boolean; /** 
           <div className="w-full max-w-[min(30rem,58dvh)]"><Globe phase={phase} meter={voice.meter} paused={paused} /></div>
           <p role="status" data-testid="sekani-status" className="mb-4 min-h-6 text-center text-base">{paused ? "Paused" : phase === "idle" && unread.length > 0 ? `I have ${unread.length === 1 ? "a message" : `${unread.length} messages`} for you` : PHASE_TEXT[phase]}</p>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
-            {canTalk && (phase === "listening"
-              ? <button type="button" className={cn(quiet, "bg-(--hud-behind) text-(--hud-bg) hover:bg-(--hud-behind)/85")} onClick={voice.finishListening}><Square className="size-4" /> Finish</button>
-              : <button type="button" className={cn(quiet, "bg-(--hud-glow) px-5 font-medium text-(--hud-bg) hover:bg-(--hud-glow)/85")} disabled={busy || paused || !serverVoice} onClick={talk}>{busy ? <Loader2 className="size-4 motion-safe:animate-spin" /> : <Mic className="size-4" />} Talk</button>)}
+            {canTalk && (talking
+              ? <button type="button" className={cn(quiet, "bg-(--hud-behind) px-5 font-medium text-(--hud-bg) hover:bg-(--hud-behind)/85")} onClick={stop}><Mic className="size-4" /> Turn off</button>
+              : <button type="button" className={cn(quiet, "bg-(--hud-glow) px-5 font-medium text-(--hud-bg) hover:bg-(--hud-glow)/85")} disabled={busy || paused || !serverVoice} onClick={() => talk(false)}>{busy ? <Loader2 className="size-4 motion-safe:animate-spin" /> : <Mic className="size-4" />} Talk</button>)}
+            {canTalk && voice.recorded && phase === "listening" && <button type="button" className={quiet} onClick={voice.finishListening}><ArrowUp className="size-4" /> Send now</button>}
             {canTalk && <button type="button" className={quiet} disabled={!pulse || busy || paused} onClick={() => pulse && void say(pulse.briefing, { serverVoice })}>Brief me</button>}
-            {(busy || phase === "speaking") && <button type="button" className={quiet} onClick={stop}><Square className="size-4" /> Stop</button>}
+            {phase !== "requesting" && (busy || phase === "speaking") && <button type="button" className={quiet} onClick={voice.interrupt}><Square className="size-4" /> {talking ? "Skip" : "Stop"}</button>}
           </div>
+          {talking && <p className="mt-3 max-w-sm text-center text-xs text-(--hud-muted)">Talk stays on until you turn it off. {voice.recorded ? "Pause when you finish a thought." : "Speak any time, even over me."}</p>}
           {canTalk && !serverVoice && <p className="mt-3 max-w-sm text-center text-xs text-(--hud-muted)">Talking needs the OpenAI key, which is not set. An admin can add it in Integrations. Briefings still work.</p>}
           {canTalk && (
             <form onSubmit={submit} className="mt-4 flex w-full max-w-md items-center gap-2 rounded-full border border-(--hud-line) bg-(--hud-panel) p-1 pl-4 focus-within:ring-2 focus-within:ring-(--hud-glow)">
