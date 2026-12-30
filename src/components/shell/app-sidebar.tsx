@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { ChevronDown } from "@/components/icons";
 import { useState } from "react";
@@ -31,16 +32,19 @@ export function AppSidebar({ visibleKeys, user, closedGroups }: { visibleKeys: s
 
   return (
     <Sidebar variant="floating" collapsible="icon" aria-label="Main navigation">
-      <SidebarHeader className="p-3 pb-1 group-data-[collapsible=icon]:p-2">
+      <SidebarHeader className="px-3 pt-3 pb-1 group-data-[collapsible=icon]:p-2">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip="Notify Labs" className="gap-3 rounded-xl px-2">
+            <SidebarMenuButton size="lg" asChild tooltip="Notify Labs" className="h-[68px] justify-center rounded-xl">
               <Link href="/" onClick={() => setOpenMobile(false)}>
-                <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary shadow-sm group-data-[collapsible=icon]:size-8">
-                  {/* The mark is drawn in white, so it is used as a stencil here. */}
-                  <span className="size-7 bg-sidebar-primary-foreground mask-[url(/brand/sekani-mark.png)] mask-contain mask-center mask-no-repeat" />
-                </span>
-                <span className="font-heading text-base font-semibold group-data-[collapsible=icon]:hidden">Notify Labs</span>
+                <Image
+                  src="/brand/notify-labs-logo-light.png"
+                  width={204}
+                  height={65}
+                  alt="Notify Labs"
+                  className="h-auto w-[204px] group-data-[collapsible=icon]:hidden"
+                />
+                <Image src="/brand/sekani-mark.png" width={32} height={32} alt="Notify Labs" className="hidden size-8 group-data-[collapsible=icon]:block" />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
