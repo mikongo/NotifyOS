@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { Prisma, type AgentRun, type AgentToolCallStatus, type PrismaClient } from "@prisma/client";
 import { memoryContext, memoryEmbedder, recallMemories, rememberRun, type Memory } from "./agent-memory";
-import { agentDefinition, canUseAgent, ensureClaudeAgents } from "./agent-registry";
+import { agentDefinition, canUseAgent, ensureClaudeAgents, overBudget } from "./agent-registry";
 import { AGENT_TOOLS, findTool, toolJsonSchema, type AgentTool, type ToolContext } from "./agent-tools";
 import { requestApproval } from "./approvals";
 import { audit } from "./audit";
@@ -146,11 +146,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   const send = client ?? (claude ? claudeMessages() : openAiResponses());
   const message = input.message.trim().slice(0, MAX_INPUT_CHARS);
 
-  if (agent.monthlyBudgetUsd) {
-    const now = new Date();
-    const spent = await db.agentRun.aggregate({ where: { agentId: agent.id, startedAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) } }, _sum: { costUsd: true } });
-    if (new Decimal(spent._sum.costUsd?.toString() ?? "0").gte(agent.monthlyBudgetUsd.toString())) throw conflict(`The ${agent.name} agent has reached its budget for this month`);
-  }
+  if (await overBudget(db, agent)) throw conflict(`The ${agent.name} agent has reached its budget for this month`);
 
   const history = input.conversationId && !input.parentRunId
     ? await db.agentRun.findMany({ where: { conversationId: input.conversationId, userId: user.id, status: "COMPLETED", parentRunId: null }, orderBy: { startedAt: "desc" }, take: HISTORY_TURNS, select: { input: true, output: true } })

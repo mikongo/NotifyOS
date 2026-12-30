@@ -29,7 +29,7 @@ it("counts only the person's own open tasks that are due, and their own unread m
   await message(amina.id, null);
   await message(amina.id, NOW);
   await message(brian.id, null);
-  expect(await navCounts(prisma, amina, NOW)).toEqual({ ai: 1, approvals: 0, tasks: 2 });
+  expect(await navCounts(prisma, amina, NOW)).toEqual({ ai: 1, approvals: 0, tasks: 2, email: 0 });
 });
 
 it("counts approvals for people who can decide them, never their own requests", async () => {

@@ -161,6 +161,7 @@ const SAFE_WORDS: [RegExp, string][] = [
   [/^\/(crm|sales)(?=$|[/?#])/, "There is an update in sales."],
   [/^\/marketing(?=$|[/?#])/, "There is an update in marketing."],
   [/^\/fundraising(?=$|[/?#])/, "There is an update in fundraising."],
+  [/^\/email(?=$|[/?#])/, "There is an update in Email."],
 ];
 
 /** Title, body and record never leave the server: the push service and the lock screen get only these words. */

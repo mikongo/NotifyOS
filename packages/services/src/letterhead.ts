@@ -4,13 +4,9 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import PptxGenJS from "pptxgenjs";
+import { LETTERHEAD } from "./company-contact";
 
-export const LETTERHEAD = {
-  address: "P.O. Box 23784-00100, Nairobi.",
-  phones: "+254 769 460 867 | +254 790 490 715",
-  email: "info@notify-labs.com",
-  website: "www.notify-labs.com",
-};
+export { LETTERHEAD };
 
 /** CSS pixels to PDF points. */
 const px = (value: number) => value * 0.75;

@@ -11,8 +11,8 @@ import { redisConnection } from "../../packages/services/src/workflow-worker";
 const userWith = (role: keyof typeof ROLE_PERMISSIONS) => ({ id: "1", roles: [{ name: role, permissions: [...ROLE_PERMISSIONS[role]] }] });
 
 describe("agent registry", () => {
-  it("has the nine agents the brief lists, plus Deployments and the Guide", () => {
-    expect(AGENT_DEFINITIONS.map((agent) => agent.key).sort()).toEqual(["application-writer", "applications-coordinator", "campaign-strategist", "content-creator", "creative-designer", "crm", "data-analyst", "deployments", "executive", "finance", "guide", "hr", "market-researcher", "marketing", "operations", "opportunity-analyst", "opportunity-scout", "partnerships", "project", "sales", "winning-strategist"]);
+  it("has the nine agents the brief lists, plus Deployments, the Inbox and the Guide", () => {
+    expect(AGENT_DEFINITIONS.map((agent) => agent.key).sort()).toEqual(["application-writer", "applications-coordinator", "campaign-strategist", "content-creator", "creative-designer", "crm", "data-analyst", "deployments", "executive", "finance", "guide", "hr", "inbox", "market-researcher", "marketing", "operations", "opportunity-analyst", "opportunity-scout", "partnerships", "project", "sales", "winning-strategist"]);
   });
 
   it("names only tools that exist, and no agent holds a tool above its own level", () => {

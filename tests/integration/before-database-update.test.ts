@@ -5,6 +5,8 @@ import { endSession, setLeadDepartments, startSession, teamActivity, touchSessio
 import { runAgent } from "../../packages/services/src/agent-runner";
 import { createOrganisation } from "../../packages/services/src/crm";
 import { addVersion, getDocument, listDocuments, setApprovedForAi, uploadDocument } from "../../packages/services/src/documents";
+import { listDrafts, startDraft } from "../../packages/services/src/email-drafts";
+import { applicationEmails, checkInbox, inboxStatus, listInbox, setInboxReading } from "../../packages/services/src/email-inbox";
 import { fundingOverview, listFunding } from "../../packages/services/src/fundraising";
 import { fundraisingDailyCheck, weeklySearch } from "../../packages/services/src/fundraising-planning";
 import { googleFormSignature, handleGoogleForm, makeGoogleFormKey } from "../../packages/services/src/google-form";
@@ -17,6 +19,7 @@ import { saveIntegrationValues } from "../../packages/services/src/integration-c
 import { addDevice, listDevices, makePushKeys, pushPublicKey, resumeDevice, sendPushNotifications } from "../../packages/services/src/push";
 import { removeSessionDevices } from "../../packages/services/src/push-devices";
 import { databaseReady, forgetReadiness } from "../../packages/services/src/readiness";
+import { navCounts } from "../../packages/services/src/nav-counts";
 import { createOpportunity } from "../../packages/services/src/sales";
 import { getPreferences, setPreferences } from "../../packages/services/src/preferences";
 import { sekaniCheckIn } from "../../packages/services/src/sekani";
@@ -133,6 +136,16 @@ describe("before the database update", () => {
     await expect(runAgent(db, boss, { agentKey: "opportunity-scout", message: "Search" })).rejects.toMatchObject({ code: "database_update_needed" });
   });
 
+  it("shows an empty inbox, never opens the mailbox, and starts no email", async () => {
+    const mailbox = async () => { throw new Error("The mailbox may not be opened"); };
+    expect(await checkInbox(db, { force: true, mailbox })).toEqual({ ran: false, received: 0, sorted: 0 });
+    expect(await inboxStatus(db)).toMatchObject({ on: false, ready: false });
+    expect([await listInbox(db), await listDrafts(db, false), await applicationEmails(db, boss.id)]).toEqual([[], [], []]);
+    expect((await navCounts(db, boss)).email).toBe(0);
+    await expect(setInboxReading(db, boss, true)).rejects.toMatchObject({ code: "database_update_needed" });
+    await expect(startDraft(db, boss, {})).rejects.toMatchObject({ code: "database_update_needed" });
+  });
+
   it("still lets Sekani judge the business, and sends nothing", async () => {
     await createTask(db, boss, { title: "Late", assigneeId: member.id, dueDate: new Date(Date.now() - 5 * 86_400_000) });
     const pulse = await businessPulse(db, boss);
@@ -154,7 +167,7 @@ describe("before the database update", () => {
     migrate("prisma/schema.prisma");
     // Missing parts are looked for again after 30 seconds.
     expect(await databaseReady(db, "activity", Date.now() + 31_000)).toBe(true);
-    for (const feature of ["hr", "playbooks", "fundraising", "sekani", "push"] as const) expect(await databaseReady(db, feature)).toBe(true);
+    for (const feature of ["hr", "playbooks", "fundraising", "sekani", "push", "email"] as const) expect(await databaseReady(db, feature)).toBe(true);
     expect(await startSession(db, boss.id)).toBeTruthy();
     expect((await listPlaybooks(db, boss)).length).toBeGreaterThan(0);
     await setLeadDepartments(db, boss.id, member.id, ["PROJECT_MANAGER"]);

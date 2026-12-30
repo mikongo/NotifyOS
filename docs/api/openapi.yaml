@@ -2595,6 +2595,148 @@ paths:
       responses:
         "200": { description: Done }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+  /cron/email:
+    get:
+      summary: "Look for new email. For a scheduler, such as a cPanel cron job every five minutes"
+      description: "Called by the scheduler with Authorization: Bearer CRON_SECRET. Refused without it."
+      security: []
+      responses:
+        "200": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /emails/check:
+    post:
+      summary: "Look for new email now and sort it"
+      description: "Requires email.read. The mailbox is only read, never changed."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /emails/reading:
+    put:
+      summary: "Turn reading the company mailbox on or off"
+      description: "Requires integrations.manage."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "on (boolean)" } } } }
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /emails/template:
+    put:
+      summary: "Change the sign-off, company details and picture of every email"
+      description: "Requires email.send."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "signOff, details, picture (logo, own or none)" } } } }
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /emails/template/picture:
+    post:
+      summary: "Upload the picture for the bottom of every email. PNG or JPEG, at most 400 KB"
+      description: "Requires email.send. Send multipart form data with one file."
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /emails/{id}:
+    patch:
+      summary: "Mark an email as done, change its group, or link it to an application"
+      description: "Requires email.write and email.read."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "handled, priority, opportunityId (null to unlink)" } } } }
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /emails/{id}/lead:
+    post:
+      summary: "Add the sender of an email to the CRM as a lead"
+      description: "Requires crm.write and email.read. The usual duplicate check applies."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "name, company, phone, allowDuplicate" } } } }
+      responses:
+        "201": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /email-drafts:
+    post:
+      summary: "Start an email, or open the unsent reply that already exists"
+      description: "Requires email.write and email.read."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "inReplyToId (optional)" } } } }
+      responses:
+        "201": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /email-drafts/{id}:
+    put:
+      summary: "Save an unsent email. Refused when someone else changed it first"
+      description: "Requires email.write. HR and confidential documents cannot be attached."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "version, to, cc, subject, body, attachments (kind and id)" } } } }
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+    delete:
+      summary: "Discard an unsent email"
+      description: "Requires email.write."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /email-drafts/{id}/preview:
+    get:
+      summary: "The email as the reader will see it"
+      description: "Requires email.read."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /email-drafts/{id}/send:
+    post:
+      summary: "Approve this exact version and send it, once"
+      description: "Requires email.send."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "version" } } } }
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NotConfigured" }
+  /email-drafts/{id}/settle:
+    post:
+      summary: "Say whether an email the mail server never confirmed was sent"
+      description: "Requires email.send."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "sent (boolean)" } } } }
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
   /users/{id}/address:
     put:
       summary: "Set how Sekani addresses someone: sir, miss or by name"

@@ -1,11 +1,13 @@
 import { sendEmail } from "@services/email";
+import { emailTemplate } from "@services/email-template";
 import { AppError } from "@services/errors";
 import { secured } from "@/lib/server/api";
+import { db } from "@/lib/server/db";
 
 /** Sends a test message to the signed-in admin, so the SMTP details can be checked from the screen. */
 export const POST = secured({ permission: "integrations.manage", rateLimit: { limit: 5, windowSeconds: 600 } }, async ({ user }) => {
   try {
-    await sendEmail({ to: user.email, subject: "Notify OS test email", paragraphs: ["Email from Notify OS is working."] });
+    await sendEmail({ to: user.email, subject: "Notify OS test email", paragraphs: ["Email from Notify OS is working."] }, await emailTemplate(db));
   } catch (error) {
     if (error instanceof AppError) throw error;
     // The SMTP server's own reply can echo credentials, so only the kind of failure is reported.

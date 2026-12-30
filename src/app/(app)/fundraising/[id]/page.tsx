@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { applicationEmails } from "@services/email-inbox";
 import { draftDocuments, getFunding, listFundingOwners, OPEN_STATUSES } from "@services/fundraising";
 import { formatMoney } from "@services/money";
 import { hasPermission } from "@services/rbac";
@@ -32,6 +33,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const actions = `/api/v1/funding/${item.id}/actions`;
   const draft = item.drafts[0];
   const used = draft ? await draftDocuments(db, user, draft.documentIds) : [];
+  const emails = await applicationEmails(db, item.id);
   const workable = item.status !== "NEW" && item.status !== "SUBMITTED" && OPEN_STATUSES.includes(item.status);
   const facts: [string, string][] = [
     ["Organiser", item.organiser], ["Kind", label(item.kind)],
@@ -85,6 +87,22 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
         <div className="flex flex-wrap gap-2">
           {TASKS.map(([agent, task]) => <AskButton key={task} agentKey={agent} message={`${task} for "${item.name}" (opportunity id ${item.id}).`}>{task}</AskButton>)}
         </div>
+      )}
+
+      {emails.length > 0 && (
+        <section className="rounded-[18px] border bg-card p-5">
+          <h2 className="mb-2 text-sm font-semibold">Emails about this</h2>
+          <ul className="space-y-3 text-sm">
+            {emails.map((email) => (
+              <li key={email.id} className="break-words">
+                {hasPermission(user, "email.read") ? <Link href={`/email/${email.id}`} className="font-medium underline underline-offset-2">{email.subject}</Link> : <span className="font-medium">{email.subject}</span>}
+                <span className="block text-xs text-muted-foreground">{email.fromName ?? email.fromAddress}, {formatDate(email.receivedAt)}</span>
+                {email.summary}
+              </li>
+            ))}
+          </ul>
+          {item.status === "SUBMITTED" && <p className="mt-3 text-xs text-muted-foreground">If this is the result, check the email itself, then press Record the result above.</p>}
+        </section>
       )}
 
       <Text title="Breakdown" body={item.breakdown} empty="The Opportunity Analyst has not broken this down yet." />

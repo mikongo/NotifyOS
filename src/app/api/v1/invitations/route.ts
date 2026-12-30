@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { deliverLink } from "@services/email";
+import { deliverLink, sendEmail } from "@services/email";
+import { emailTemplate } from "@services/email-template";
 import { createInvitation, listInvitations } from "@services/identity";
 import { secured } from "@/lib/server/api";
 import { db } from "@/lib/server/db";
@@ -17,6 +18,6 @@ export const GET = secured({ permission: "users.manage" }, () => listInvitations
 export const POST = secured({ permission: "users.manage", body, status: 201 }, async ({ user, body }) => {
   const issued = await createInvitation(db, user, { email: body.email, name: body.name, roleNames: body.roles });
   const link = inviteLink(issued.token);
-  const delivery = await deliverLink("invitation", issued.email, link, issued.expiresAt, user.name ?? user.email);
+  const delivery = await deliverLink("invitation", issued.email, link, issued.expiresAt, user.name ?? user.email, async (message) => sendEmail(message, await emailTemplate(db)));
   return { id: issued.id, email: issued.email, expiresAt: issued.expiresAt, link, ...delivery };
 });

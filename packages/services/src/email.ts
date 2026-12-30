@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import nodemailer, { type Transporter } from "nodemailer";
-import { notConfigured } from "./errors";
+import { DEFAULT_TEMPLATE, emailTemplate, renderEmail, type EmailContent, type EmailTemplate } from "./email-template";
+import { AppError, notConfigured } from "./errors";
 import { configValue } from "./integration-config";
 
 /**
@@ -18,35 +19,61 @@ function transport() {
   const port = Number(configValue("SMTP_PORT") || 587);
   const user = configValue("SMTP_USER");
   const pass = configValue("SMTP_PASSWORD");
-  const signature = [host, port, user, pass].join("|");
+  // The browser tests have a stand-in without encryption. Only ever obeyed beside the disposable database.
+  const standIn = process.env.NOTIFY_TEST_DB === "1" ? Number(process.env.MAIL_STAND_IN_SMTP_PORT) : 0;
+  const signature = [host, port, user, pass, standIn].join("|");
   if (cached?.signature !== signature) {
     cached = {
       signature,
       // Port 465 starts encrypted; 587 and 25 upgrade with STARTTLS, which is then required.
-      transport: nodemailer.createTransport({ host, port, secure: port === 465, requireTLS: port !== 465, auth: user ? { user, pass } : undefined, connectionTimeout: 15000 }),
+      transport: standIn ? nodemailer.createTransport({ host: "127.0.0.1", port: standIn, ignoreTLS: true }) : nodemailer.createTransport({ host, port, secure: port === 465, requireTLS: port !== 465, auth: user ? { user, pass } : undefined, connectionTimeout: 15000 }),
     };
   }
   return cached.transport;
-}
-
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
-/** A plain, readable layout. The text version is the source of truth; the HTML only adds a button. */
-function layout(paragraphs: string[], action?: { label: string; url: string }) {
-  const body = paragraphs.map((p) => `<p style="margin:0 0 16px">${escapeHtml(p)}</p>`).join("");
-  const button = action
-    ? `<p style="margin:24px 0"><a href="${escapeHtml(action.url)}" style="background:#132D30;color:#ffffff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">${escapeHtml(action.label)}</a></p><p style="margin:0 0 16px;color:#555;font-size:13px">Or open this address: ${escapeHtml(action.url)}</p>`
-    : "";
-  return `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;color:#111;line-height:1.5;max-width:560px;margin:0 auto;padding:24px">${body}${button}<p style="margin-top:32px;color:#777;font-size:12px">Notify OS</p></body></html>`;
 }
 
 export type EmailMessage = { to: string; subject: string; paragraphs: string[]; action?: { label: string; url: string } };
 /** Tests pass their own sender; the app always uses SMTP. */
 export type EmailSender = (message: EmailMessage) => Promise<void>;
 
-export async function sendEmail(message: EmailMessage) {
-  const text = [...message.paragraphs, ...(message.action ? [`${message.action.label}: ${message.action.url}`] : []), "", "Notify OS"].join("\n\n");
-  await transport().sendMail({ from: configValue("EMAIL_FROM"), to: message.to, subject: message.subject, text, html: layout(message.paragraphs, message.action) });
+export async function sendEmail(message: EmailMessage, template: EmailTemplate = DEFAULT_TEMPLATE) {
+  const { text, html, pictures } = renderEmail(message, template);
+  await transport().sendMail({ from: configValue("EMAIL_FROM"), to: message.to, subject: message.subject, text, html, attachments: pictures });
+}
+
+export type WrittenEmail = {
+  to: string[]; cc: string[]; subject: string; content: EmailContent;
+  files: { filename: string; contentType: string; content: Buffer }[];
+  messageId: string; inReplyTo?: string;
+};
+
+/**
+ * Sends an email a person approved (email-drafts.ts decides that). Returns the message as sent, so a copy can be kept in
+ * the mailbox. Built once and sent as built, so the copy is exact.
+ */
+export async function sendWritten(email: WrittenEmail, template: EmailTemplate) {
+  const { text, html, pictures } = renderEmail(email.content, template);
+  // The company's own name, not the "Notify OS" of automatic messages.
+  const address = mailAddress()!;
+  const built = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" });
+  const raw = (await built.sendMail({
+    from: { name: "Notify Labs", address }, to: email.to, cc: email.cc, subject: email.subject, messageId: email.messageId, text, html,
+    ...(email.inReplyTo ? { inReplyTo: email.inReplyTo, references: [email.inReplyTo] } : {}),
+    attachments: [...pictures, ...email.files],
+  })).message as Buffer;
+  // Signing in is tried first. Once the email itself is on its way, a lost connection can no longer be told from a
+  // refusal, so everything that can fail safely has to fail here.
+  await transport().verify().catch((error: { code?: string }) => {
+    throw new AppError("email_failed", 502, error.code === "EAUTH" ? "The mail server refused the username or password. Nothing was sent" : "The mail server could not be reached. Nothing was sent");
+  });
+  const result = await transport().sendMail({ envelope: { from: address, to: [...email.to, ...email.cc] }, raw });
+  return { raw, refused: (result.rejected ?? []).map(String) };
+}
+
+/** The address emails come from, without the name in front of it. */
+export function mailAddress() {
+  const from = configValue("EMAIL_FROM")?.trim();
+  return from ? (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase() : null;
 }
 
 /**
@@ -80,8 +107,10 @@ export async function deliverLink(kind: "invitation" | "reset", to: string, link
  * Each is claimed before sending, so a crash can't send it twice; a failed send is not retried, to avoid floods.
  */
 export async function sendNotificationEmails(db: PrismaClient, options: { baseUrl?: string; now?: Date; send?: EmailSender } = {}) {
-  const { baseUrl = process.env.AUTH_URL ?? "", now = new Date(), send = sendEmail } = options;
+  const { baseUrl = process.env.AUTH_URL ?? "", now = new Date() } = options;
   if (!emailConfigured()) return { sent: 0 };
+  const template = await emailTemplate(db);
+  const send = options.send ?? ((message: EmailMessage) => sendEmail(message, template));
   const since = new Date(now.getTime() - 86400000);
   const pending = await db.notification.findMany({
     where: { emailedAt: null, readAt: null, createdAt: { gte: since }, user: { status: "ACTIVE", emailNotifications: true } },
