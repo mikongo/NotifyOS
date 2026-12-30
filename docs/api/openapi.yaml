@@ -2504,6 +2504,13 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { description: Rate limited }
+  /navigation/counts:
+    get:
+      summary: "What is waiting for the caller, by menu item: unread Sekani messages, approvals they can decide, and their tasks due"
+      description: "Any signed-in user. A count they have no permission for is 0."
+      responses:
+        "200": { description: Counts by menu item }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
   /sekani/messages:
     get:
       summary: "The caller's own messages from Sekani, newest first"

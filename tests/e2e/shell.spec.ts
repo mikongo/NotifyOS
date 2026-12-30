@@ -1,3 +1,4 @@
+import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 import { NAV_ITEMS } from "../../src/lib/navigation";
 import { E2E_PASSWORD } from "./global-setup";
@@ -9,6 +10,9 @@ async function login(page: Page, email: string) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Toggle sidebar", exact: true })).toBeVisible();
 }
+
+const prisma = new PrismaClient();
+test.afterAll(() => prisma.$disconnect());
 
 const sidebar = (page: Page) => page.locator('[data-sidebar="sidebar"]');
 
@@ -42,6 +46,21 @@ test("HR reaches People and not Finance", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
   await page.goto("/finance");
   await expect(page).toHaveURL(/\/forbidden/);
+});
+
+test("the menu shows what is waiting for the person, and marks the page they are on", async ({ page }) => {
+  const user = await prisma.user.findUniqueOrThrow({ where: { email: "shell-member@notify.test" } });
+  const count = sidebar(page).getByTestId("nav-count-tasks");
+  await login(page, "shell-member@notify.test");
+  await page.goto("/tasks");
+  await expect(sidebar(page).getByRole("link", { name: "Tasks & Calendar", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sidebar(page).locator("[aria-current=page]")).toHaveCount(1);
+  const before = await page.request.get("/api/v1/navigation/counts").then(async (response) => (await response.json()).data.tasks as number);
+  const task = await prisma.task.create({ data: { title: "Menu count", assigneeId: user.id, dueDate: new Date("2020-01-01") } });
+  try {
+    await page.reload();
+    await expect(count).toHaveText(`${before + 1} waiting for you`);
+  } finally { await prisma.task.delete({ where: { id: task.id } }); }
 });
 
 test("the sidebar collapses to icons and remembers it", async ({ page }) => {
