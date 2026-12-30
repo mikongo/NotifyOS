@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { z } from "zod";
 import { endSession, startSession } from "@services/activity";
+import { removeSessionDevices } from "@services/push-devices";
 import { authenticateCredentials, authorizeGoogleSignIn, LoginError } from "@services/identity";
 import { AppError } from "@services/errors";
 import { configValue, refreshConfig } from "@services/integration-config";
@@ -66,7 +67,9 @@ export const { handlers, auth, signOut } = NextAuth(async () => {
     events: {
       async signOut(message) {
         const token = "token" in message ? message.token : null;
-        if (token?.sid) await endSession(db, token.sid as string);
+        if (!token?.sid) return;
+        await removeSessionDevices(db, token.uid as string, token.sid as string);
+        await endSession(db, token.sid as string);
       },
     },
     callbacks: {

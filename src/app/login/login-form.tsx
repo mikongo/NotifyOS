@@ -14,7 +14,7 @@ const MESSAGES: Record<string, string> = {
   AccessDenied: "This account has not been invited to Notify OS.",
 };
 
-export function LoginForm({ googleEnabled, initialError, justSetUp }: { googleEnabled: boolean; initialError?: string; justSetUp: boolean }) {
+export function LoginForm({ googleEnabled, initialError, justSetUp, returnTo }: { googleEnabled: boolean; initialError?: string; justSetUp: boolean; returnTo: string }) {
   const [error, setError] = useState(initialError ? MESSAGES[initialError] ?? "Sign-in failed. Try again." : null);
   const [needsCode, setNeedsCode] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,7 +34,7 @@ export function LoginForm({ googleEnabled, initialError, justSetUp }: { googleEn
     if (result?.ok && !result.error) {
       // Plays the welcome intro once, on the first page after signing in.
       sessionStorage.setItem("sekani-welcome", "pending");
-      window.location.assign("/");
+      window.location.assign(returnTo);
       return;
     }
     setBusy(false);
@@ -54,7 +54,7 @@ export function LoginForm({ googleEnabled, initialError, justSetUp }: { googleEn
         <AuthButton type="submit" className="mt-2" disabled={busy || !ready}>{busy ? "Signing in…" : "Sign in"}</AuthButton>
       </form>
       {googleEnabled && (
-        <AuthButton variant="plain" onClick={() => { sessionStorage.setItem("sekani-welcome", "pending"); void signIn("google", { redirectTo: "/" }); }}>
+        <AuthButton variant="plain" onClick={() => { sessionStorage.setItem("sekani-welcome", "pending"); void signIn("google", { redirectTo: returnTo }); }}>
           Continue with Google
         </AuthButton>
       )}

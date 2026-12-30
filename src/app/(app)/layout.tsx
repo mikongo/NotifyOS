@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { WakeListener } from "@/components/sekani/wake-listener";
+import { PushKeeper } from "@/components/shell/push-keeper";
 import { SekaniDock } from "@/components/shell/sekani-dock";
 import { SekaniWelcome } from "@/components/shell/sekani-welcome";
 import { TopBar } from "@/components/shell/top-bar";
@@ -28,6 +29,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       {visibleKeys.includes("ai") && <SekaniDock />}
       {visibleKeys.includes("ai") && <VoiceAssistant />}
       {visibleKeys.includes("ai") && <WakeListener />}
+      <PushKeeper />
       <SekaniWelcome firstName={user.name?.trim().split(/\s+/)[0] || null} canTalk={visibleKeys.includes("ai")} />
     </SidebarProvider>
   );

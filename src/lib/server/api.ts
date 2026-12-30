@@ -6,10 +6,12 @@ import { AppError, forbidden, unauthenticated } from "@services/errors";
 import type { SessionUser } from "@services/identity";
 import type { Permission } from "@services/permissions";
 import { refreshConfig } from "@services/integration-config";
+import { countingNotifications } from "@services/notifications";
 import { hitRateLimit } from "@services/rate-limit";
 import { hasPermission } from "@services/rbac";
 import { databaseUpdateNeeded } from "@services/readiness";
 import { db } from "./db";
+import { pushAfterResponse } from "./push";
 import { getCurrentUser } from "./session";
 
 /**
@@ -105,7 +107,11 @@ function build<B extends ZodTypeAny | undefined, Q extends ZodTypeAny | undefine
       const ip = clientIp(req);
       const extra = await prepare(req, ip);
       const { body, query } = await parse(req, options);
-      const data = await handler({ req, body, query, params: await context.params, ip, ...extra });
+      const params = await context.params;
+      const notified = { created: 0 };
+      // Set up first, so notifications saved before an error still go out.
+      pushAfterResponse(() => notified.created > 0);
+      const data = await countingNotifications(notified, () => handler({ req, body, query, params, ip, ...extra }));
       // A handler can return its own response, such as a file download.
       if (data instanceof Response) return data;
       if (options.status === 204) return new NextResponse(null, { status: 204 });

@@ -2,6 +2,8 @@ import { googleFormStatus } from "@services/google-form";
 import { refreshConfig } from "@services/integration-config";
 import { integrationStatuses } from "@services/integrations";
 import { marketingAgentsStatus } from "@services/marketing-team";
+import { pushStatus } from "@services/push";
+import { databaseReady } from "@services/readiness";
 import { instagramStatus } from "@services/social";
 import { PageHeader } from "@/components/forms";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +14,7 @@ import { GoogleFormCard } from "./google-form-card";
 import { InstagramConnect } from "./instagram-connect";
 import { IntegrationEditor, TestEmail } from "./integration-editor";
 import { MarketingAgentsCard } from "./marketing-agents-card";
+import { PushCard } from "./push-card";
 
 export default async function IntegrationsPage() {
   await requireUser("integrations.manage");
@@ -63,6 +66,7 @@ export default async function IntegrationsPage() {
           </Card>
         ))}
         <GoogleFormCard status={await googleFormStatus(db)} address={`${base || "<your address>"}/api/v1/webhooks/google-form`} />
+        <PushCard status={await pushStatus(db)} ready={await databaseReady(db, "push")} />
         <MarketingAgentsCard status={await marketingAgentsStatus(db)} />
       </div>
     </section>

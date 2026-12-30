@@ -33,7 +33,9 @@ export default defineConfig({
       ANTHROPIC_API_KEY: "",
       PAYSTACK_SECRET_KEY: "stub-paystack-key-not-real", PAYSTACK_BASE_URL: `http://localhost:${STUB_PORT}/paystack`,
       MPESA_CONSUMER_KEY: "stub", MPESA_CONSUMER_SECRET: "stub", MPESA_SHORTCODE: "174379", MPESA_PASSKEY: "stub", MPESA_CALLBACK_TOKEN: "stub-callback-token", MPESA_BASE_URL: `http://localhost:${STUB_PORT}/mpesa`,
-      VERCEL_TOKEN: "stub-vercel-token-not-real", VERCEL_PROJECT_ID: "prj_stub", VERCEL_BASE_URL: `http://localhost:${STUB_PORT}/vercel` },
+      VERCEL_TOKEN: "stub-vercel-token-not-real", VERCEL_PROJECT_ID: "prj_stub", VERCEL_BASE_URL: `http://localhost:${STUB_PORT}/vercel`,
+      // Obeyed only beside the disposable database, so no test can reach a real phone.
+      PUSH_STAND_IN_URL: `http://localhost:${STUB_PORT}/push` },
     url: `http://localhost:${PORT}/api/v1/health`,
     // A production build can take several minutes on a machine short of memory.
     timeout: 600000,
