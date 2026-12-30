@@ -51,6 +51,6 @@ These cannot be solved in code:
 ## AI agents and voice
 - Text sent to an agent, and what its tools return, goes to OpenAI, which is a transfer of personal data out of Kenya when records name people. Check OpenAI's data processing terms and record this transfer before turning agents on.
 - HR records never go to OpenAI: no agent has a tool that reads them, and HR documents can never be approved for AI.
-- Requests use `store: false`. Voice recordings pass through the server to OpenAI and are not stored here. Transcripts are kept as run history.
+- Requests use `store: false`. While Talk is on, the microphone's sound goes straight from the browser to OpenAI until it is turned off, including anyone else who can be heard. Tell people nearby. If the live voice cannot connect, recordings pass through the server instead. Neither is stored here. Transcripts are kept as run history.
 - Agent run history and workflow runs have no automatic deletion yet. Set a retention period for them in the retention policy, then have someone remove older rows.
 

@@ -4,7 +4,7 @@ import { AGENT_DEFINITIONS } from "../../packages/services/src/agent-registry";
 import { toolsFor } from "../../packages/services/src/agent-runner";
 import { AGENT_TOOLS, findTool, toolJsonSchema } from "../../packages/services/src/agent-tools";
 import { AppError } from "../../packages/services/src/errors";
-import { audioExtension, costOf, functionCalls, MODEL_PRICES, openAiResponses, outputText, speakText, transcribeAudio } from "../../packages/services/src/openai";
+import { audioExtension, costOf, functionCalls, MODEL_PRICES, openAiResponses, outputText, transcribeAudio } from "../../packages/services/src/openai";
 import { PERMISSIONS, ROLE_PERMISSIONS } from "../../packages/services/src/permissions";
 import { redisConnection } from "../../packages/services/src/workflow-worker";
 
@@ -74,7 +74,6 @@ describe("OpenAI client", () => {
   it.each([
     ["responses", () => openAiResponses(failing(200))({ model: "m", instructions: "", input: [], tools: [] })],
     ["transcription", () => transcribeAudio(new Uint8Array(4), "audio/webm", failing(200))],
-    ["speech", () => speakText("hi", failing(200))],
   ])("%s says the key is missing, and never calls out", async (_name, call) => {
     process.env.OPENAI_API_KEY = "";
     const error = await call().catch((err) => err) as AppError;
@@ -143,6 +142,24 @@ describe("redis connection", () => {
 
 it("tells agents the date in Nairobi, not UTC", () => {
   expect(todayLine(new Date("2026-12-15T22:30:00Z"))).toContain("Wednesday 2026-12-16");
+});
+
+it("asks once more when the connection drops, but not when OpenAI is slow", async () => {
+  const before = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "test-key";
+  const failing = (times: number, name: string) => {
+    let calls = 0;
+    const fetcher = (async () => { if (calls++ < times) throw Object.assign(new Error("fetch failed"), { name }); return new Response(JSON.stringify({ output: [] })); }) as unknown as typeof fetch;
+    return { fetcher, count: () => calls };
+  };
+  const request = { model: "m", instructions: "", input: [], tools: [] };
+  try {
+    await expect(openAiResponses(failing(1, "TypeError").fetcher)(request)).resolves.toEqual({ output: [] });
+    await expect(openAiResponses(failing(9, "TypeError").fetcher)(request)).rejects.toMatchObject({ code: "openai_unreachable" });
+    const slow = failing(9, "TimeoutError");
+    await expect(openAiResponses(slow.fetcher)(request)).rejects.toMatchObject({ code: "openai_timeout" });
+    expect(slow.count()).toBe(1);
+  } finally { if (before === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = before; }
 });
 
 it("tries OpenAI once more after a server error, but not after a refused key or a rate limit", async () => {

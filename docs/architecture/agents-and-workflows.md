@@ -86,14 +86,19 @@ The worker is `npm run worker`. The Workflows screen says when it has not been s
 ## Voice
 A floating microphone on every page, for anyone with `agents.use`.
 
-- Records only after a press, one request at a time, and releases the microphone when it ends. There is no wake word or continuous listening.
-- Voice activity detection stops after 1.5 seconds of silence, 8 seconds of nothing, or 30 seconds in all.
-- Audio goes to OpenAI for transcription and is not stored here. The transcript is stored as the run's input.
+- Talk starts with a press, or "Hi Sekani" if the person switched that on, and stays on until they turn it off, close the panel or pause. The microphone is released then.
+- **Live voice.** `sekani-live.ts` opens an OpenAI Realtime call (`gpt-realtime-2.1`). The browser sends its WebRTC offer to `/voice/live`, our server adds the instructions, tools and key, and the sound then goes straight between the browser and OpenAI. The key never reaches the browser.
+- **Actions.** When the voice wants a tool, the browser passes the request to `/voice/live/{id}/tool`. The server decides what is allowed, exactly as for typed requests, so a changed browser gains nothing beyond the person's own role.
+- **Record.** One conversation is one agent run, whose transcript and cost grow through `/voice/live/{id}/turn`. The browser reports both, so treat a live run's words and cost as the person's own account.
+- **Fallback.** If the live voice cannot connect, each thing said is recorded, transcribed (`gpt-transcribe`), answered by the agent and read aloud, then it listens again. This is slower, and the screen says so.
+- **Reading aloud** (briefings and fallback replies) uses `gpt-realtime-2.1-mini`, because OpenAI retires `/audio/speech` on 2027-01-06. Sound whose words do not match the text is refused.
+- **Character.** `SEKANI_CHARACTER` in `sekani-voice.ts` applies to the Guide agent when typed to and when spoken to. Company facts still come only from tools.
+- Audio is not stored here. The transcript is.
 - Any change waits for a press of Confirm, and level 3 then still needs approval.
 - Spoken replies have stop, replay and mute. Typing works throughout, and is the fallback if the microphone is blocked.
 
 ## Known limits
-- **The OpenAI Realtime API is not used.** Voice is speech-to-text, then the agent, then text-to-speech. Realtime would let the browser talk to the model directly, and every action here has to pass through server-side tools and approval. It costs some speed: expect a few seconds per reply.
+- **The live voice has only been tested against a stand-in**, with a real WebRTC connection in the browser. How it sounds, how fast it answers and how well it hears people have to be tried with a real key.
 - **Real OpenAI calls were checked by hand on 2026-12-15**, with sample data: every agent answered and used its tools. Voice and vector search were not part of that. The automated tests still use a stand-in, so they cannot notice a change on OpenAI's side.
 - **BullMQ has not run against a real Redis here**, because none is installed. The test exists and runs when `TEST_REDIS_URL` is set.
 - Workflows notify people inside the app. Nothing sends email or messages to clients, because no email provider is integrated.

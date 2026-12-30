@@ -2595,9 +2595,59 @@ paths:
         "413": { description: Too large }
         "415": { description: Audio type not supported }
         "503": { description: OPENAI_API_KEY is not set }
+  /voice/live:
+    post:
+      summary: "Start a live spoken conversation with Sekani. Returns the WebRTC answer"
+      description: "Requires agents.use. The browser's offer is passed to OpenAI with the server's own instructions and tools."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [sdp], properties: { sdp: { type: string }, page: { type: string }, conversationId: { type: string, format: uuid } } }
+      responses:
+        "201": { description: "sdp, runId and conversationId" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "503": { description: OPENAI_API_KEY is not set }
+  /voice/live/{id}/tool:
+    post:
+      summary: "Run a tool the live voice asked for, as the person talking"
+      description: "Requires agents.use and the person's own conversation. The same permission, level and confirmation checks apply as for typed requests."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name, arguments], properties: { name: { type: string }, arguments: { type: string, description: JSON text } } }
+      responses:
+        "200": { description: "output for the voice, and the tool calls to show" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /voice/live/{id}/turn:
+    post:
+      summary: "Add what was said, and its token counts, to the person's own live conversation"
+      description: "Requires agents.use."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { you: { type: string }, sekani: { type: string }, usage: { type: object }, ended: { type: boolean } } }
+      responses:
+        "204": { description: Saved }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
   /voice/speak:
     post:
-      summary: "Text to speech. Returns audio/mpeg"
+      summary: "Text to speech. Returns audio/wav"
       description: "Requires agents.use."
       requestBody:
         required: true
@@ -2605,7 +2655,7 @@ paths:
           application/json:
             schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 4000 } } }
       responses:
-        "200": { description: The audio, content: { audio/mpeg: { schema: { type: string, format: binary } } } }
+        "200": { description: The audio, content: { audio/wav: { schema: { type: string, format: binary } } } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "503": { description: OPENAI_API_KEY is not set }

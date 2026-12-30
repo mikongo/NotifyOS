@@ -165,9 +165,11 @@ test.describe("voice, with a fake microphone", () => {
 
     await panel.getByRole("button", { name: "Start talking" }).click();
     await expect(panel.getByTestId("voice-status")).toContainText("Listening");
-    await panel.getByRole("button", { name: "Stop recording" }).click();
+    await panel.getByRole("button", { name: "Send now" }).click();
 
     await expect(panel.getByTestId("voice-transcript")).toHaveText("Please create a task called Voice task");
+    // Talk would stay on and the test microphone would ask again. What was asked is still answered.
+    await panel.getByRole("button", { name: "Turn off the microphone" }).click();
     const call = panel.getByTestId("tool-call");
     await expect(call).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
     await expect(call).toContainText("Voice task");
@@ -178,7 +180,7 @@ test.describe("voice, with a fake microphone", () => {
     expect(await prisma.task.count({ where: { title: "Voice task" } })).toBe(1);
   });
 
-  test("recording releases the microphone when it ends", async ({ page }) => {
+  test("talk stays on between replies, and turning it off releases the microphone", async ({ page }) => {
     await login(page, SALES);
     await page.addInitScript(() => {
       const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -195,8 +197,12 @@ test.describe("voice, with a fake microphone", () => {
     await expect(panel.getByTestId("voice-status")).toContainText("Listening");
     const liveBefore = await page.evaluate(() => (window as unknown as { recordedStream: MediaStream }).recordedStream.getTracks().every((track) => track.readyState === "live"));
     expect(liveBefore).toBe(true);
-    await panel.getByRole("button", { name: "Stop recording" }).click();
+    await panel.getByRole("button", { name: "Send now" }).click();
     await expect(panel.getByTestId("voice-transcript")).toBeVisible();
+    // Talk stays on: once the reply is over it listens again, until it is turned off.
+    await expect(panel.getByTestId("voice-status")).toContainText("Listening");
+    await panel.getByRole("button", { name: "Turn off the microphone" }).click();
+    await expect(panel.getByTestId("voice-status")).toContainText("Press the microphone");
     const ended = await page.evaluate(() => (window as unknown as { recordedStream: MediaStream }).recordedStream.getTracks().every((track) => track.readyState === "ended"));
     expect(ended).toBe(true);
   });
@@ -325,17 +331,19 @@ test.describe("the Sekani command centre", () => {
     await page.goto("/ai");
     const status = page.getByTestId("sekani-status");
     await page.getByRole("button", { name: "Talk", exact: true }).click();
-    await expect(status).toContainText("Listening");
+    await expect(status).toContainText("I'm listening");
     await expect(page.getByTestId("sekani-globe")).toHaveAttribute("data-phase", "listening");
-    await page.getByRole("button", { name: "Finish" }).click();
+    await page.getByRole("button", { name: "Send now" }).click();
     const transcript = page.getByTestId("sekani-transcript");
     await expect(transcript).toContainText("Please create a task called Voice task");
-    await expect(transcript.getByTestId("tool-call")).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
+    await expect(transcript.getByTestId("tool-call").first()).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
     // The stub's reply holds a long unbroken id. The panel hides what spills out, so its own width is what counts.
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.getByTestId("sekani-console").evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBe(0);
     await page.setViewportSize(viewport);
+    await expect(status).toContainText("I'm listening");
+    await expect(page.getByRole("button", { name: "Turn off" })).toBeVisible();
     await page.getByRole("button", { name: "Pause", exact: true }).click();
     await expect(status).toHaveText("Paused");
     await expect(page.getByRole("button", { name: "Talk", exact: true })).toBeDisabled();
@@ -360,7 +368,95 @@ test.describe("the Sekani command centre", () => {
     await page.waitForFunction(() => "heard" in window);
     await page.evaluate(() => (window as unknown as { heard: { onresult: (e: unknown) => void } }).heard.onresult({ resultIndex: 0, results: [[{ transcript: "hi Sekani" }]] }));
     await expect(page).toHaveURL(/\/ai$/);
-    await expect(page.getByTestId("sekani-status")).toContainText("Listening");
+    await expect(page.getByTestId("sekani-status")).toContainText("I'm listening");
+  });
+
+  test("a live conversation keeps going, can be interrupted, and asks before it changes anything", async ({ page }) => {
+    await login(page, SALES);
+    // The other end of a real WebRTC call, standing in for OpenAI inside the same browser.
+    await page.addInitScript(() => {
+      const w = window as unknown as { far: { channel?: RTCDataChannel; sent: { type: string }[]; peer?: RTCPeerConnection; tone?: GainNode; answer: (sdp: string) => Promise<string>; say: (event: unknown) => void } };
+      w.far = {
+        sent: [],
+        say: (event) => w.far.channel!.send(JSON.stringify(event)),
+        async answer(sdp) {
+          const peer = new RTCPeerConnection();
+          w.far.peer = peer;
+          const context = new AudioContext();
+          const tone = context.createOscillator();
+          const loud = context.createGain();
+          loud.gain.value = 0;
+          const out = context.createMediaStreamDestination();
+          tone.connect(loud).connect(out);
+          tone.start();
+          w.far.tone = loud;
+          peer.addTrack(out.stream.getAudioTracks()[0], out.stream);
+          peer.ondatachannel = ({ channel }) => { w.far.channel = channel; channel.onmessage = ({ data }) => w.far.sent.push(JSON.parse(data)); };
+          await peer.setRemoteDescription({ type: "offer", sdp });
+          await peer.setLocalDescription(await peer.createAnswer());
+          await new Promise<void>((done) => { if (peer.iceGatheringState === "complete") done(); else { peer.onicegatheringstatechange = () => { if (peer.iceGatheringState === "complete") done(); }; setTimeout(done, 3000); } });
+          return peer.localDescription!.sdp;
+        },
+      };
+    });
+    await page.route("**/api/v1/voice/live", async (route) => {
+      const body = route.request().postDataJSON();
+      // Our own server handles the start for real; only the far end's answer is swapped in.
+      const response = await route.fetch({ postData: JSON.stringify({ ...body, sdp: `v=0\r\ns=live-voice-test` }) });
+      const json = await response.json();
+      expect(json.data.sdp).toBe("v=0 stub answer");
+      const sdp = await page.evaluate((offer) => (window as unknown as { far: { answer: (sdp: string) => Promise<string> } }).far.answer(offer), body.sdp);
+      await route.fulfill({ response, json: { data: { ...json.data, sdp } } });
+    });
+    const say = (...events: unknown[]) => page.evaluate((list) => { const { far } = window as unknown as { far: { say: (event: unknown) => void } }; list.forEach((event) => far.say(event)); }, events);
+    const sent = (type: string) => page.evaluate((wanted) => (window as unknown as { far: { sent: { type: string }[] } }).far.sent.filter((event) => event.type === wanted), type);
+    const tone = (level: number) => page.evaluate((value) => { (window as unknown as { far: { tone: GainNode } }).far.tone.gain.value = value; }, level);
+
+    await page.goto("/ai");
+    const status = page.getByTestId("sekani-status");
+    const transcript = page.getByTestId("sekani-transcript");
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await expect(status).toHaveText("I'm listening");
+
+    await say({ type: "input_audio_buffer.committed", item_id: "u1" }, { type: "response.created", response: { id: "r1" } }, { type: "output_audio_buffer.started", response_id: "r1" }, { type: "response.output_audio_transcript.delta", response_id: "r1", delta: "I think we should " });
+    await tone(0.5);
+    await expect(status).toHaveText("Speaking");
+    // Heard after the reply began, but shown before it.
+    await say({ type: "conversation.item.input_audio_transcription.completed", item_id: "u1", transcript: "What should we do first?" }, { type: "response.output_audio_transcript.done", response_id: "r1", transcript: "I think we should call Savanna first." },
+      { type: "response.done", response: { id: "r1", status: "completed", output: [{ type: "message" }], usage: { input_token_details: { text_tokens: 10, audio_tokens: 10 }, output_token_details: { audio_tokens: 10 } } } });
+    await expect(transcript).toContainText(/What should we do first\?[\s\S]*I think we should call Savanna first\./);
+    await say({ type: "output_audio_buffer.stopped", response_id: "r1" });
+    await tone(0);
+    // Still on, with no press.
+    await expect(status).toHaveText("I'm listening");
+
+    // A change goes through our server, and waits for a press.
+    const title = `Live task ${Date.now()}`;
+    await say({ type: "response.created", response: { id: "r2" } }, { type: "response.done", response: { id: "r2", status: "completed", output: [{ type: "function_call", name: "create_task", call_id: "c1", arguments: JSON.stringify({ title }) }] } });
+    const call = transcript.getByTestId("tool-call");
+    await expect(call).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
+    expect(await prisma.task.count({ where: { title } })).toBe(0);
+    await expect.poll(async () => JSON.stringify(await sent("conversation.item.create"))).toContain("awaiting_confirmation");
+    await expect.poll(async () => (await sent("response.create")).length).toBe(1);
+    await call.getByRole("button", { name: "Confirm" }).click();
+    await expect(call).toHaveAttribute("data-status", "EXECUTED");
+    expect(await prisma.task.count({ where: { title } })).toBe(1);
+
+    // Skip cuts it short and keeps listening.
+    await say({ type: "response.created", response: { id: "r3" } }, { type: "response.output_audio_transcript.delta", response_id: "r3", delta: "And another thing" });
+    await expect(status).toHaveText("Speaking");
+    await page.getByRole("button", { name: "Skip" }).click();
+    await expect.poll(async () => (await sent("response.cancel")).length).toBe(1);
+    await expect(status).toHaveText("I'm listening");
+    await say({ type: "response.done", response: { id: "r3", status: "cancelled", output: [] } });
+
+    await page.getByLabel("Ask Sekani").fill("Typed while talking");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(async () => JSON.stringify(await sent("conversation.item.create"))).toContain("Typed while talking");
+
+    await page.getByRole("button", { name: "Turn off" }).click();
+    await expect(page.getByRole("button", { name: "Talk", exact: true })).toBeVisible();
+    await expect.poll(async () => (await prisma.agentRun.findFirst({ where: { input: "What should we do first?" } }))?.output).toContain("Typed while talking");
   });
 });
 
