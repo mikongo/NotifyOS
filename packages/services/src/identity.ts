@@ -7,6 +7,7 @@ import type { InvitationPurpose, Prisma, PrismaClient, UserStatus } from "@prism
 import { audit } from "./audit";
 import { AppError, badRequest, conflict, forbidden, notFound } from "./errors";
 import { notify } from "./notifications";
+import { removeAllDevices } from "./push-devices";
 import { clearRateLimit, hitRateLimit } from "./rate-limit";
 import { canAssignRole, isAdminRole, isSuperAdmin, type AuthUser } from "./rbac";
 import { isServiceAccount } from "./service-accounts";
@@ -302,6 +303,7 @@ export async function setUserStatus(db: PrismaClient, actor: AuthUser, userId: s
     if (status === "SUSPENDED" && target.roles.some((r) => r.role.name === "SUPER_ADMIN")) await assertNotLastSuperAdmin(tx, userId);
     await tx.user.update({ where: { id: userId }, data: { status, sessionVersion: { increment: 1 } } });
     await tx.invitation.updateMany({ where: { userId, acceptedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (status === "SUSPENDED") await removeAllDevices(tx, userId);
     await audit(tx, { actorId: actor.id, action: "user.status_change", entity: "User", entityId: userId, meta: { from: target.status, to: status } });
   });
 }

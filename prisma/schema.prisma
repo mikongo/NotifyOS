@@ -240,6 +240,41 @@ model User {
   sessions           UserSession[]
   sekaniMessages     SekaniMessage[]      @relation("SekaniMessageTo")
   sekaniNudgesSent   SekaniMessage[]      @relation("SekaniMessageFrom")
+  pushDevices        PushDevice[]
+}
+
+/// A phone or computer that gets this person's notifications while the app is closed.
+model PushDevice {
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String         @db.Uuid
+  /// The sign-in it belongs to, so signing out removes it.
+  sessionId      String?        @db.Uuid
+  /// Compared with User.sessionVersion: whatever ends every session also stops notifications.
+  sessionVersion Int
+  endpointHash   String         @unique
+  /// Address and keys, AES-256-GCM encrypted with ENCRYPTION_KEY. Whoever holds them could send to the device.
+  subscription   String
+  /// The public key it was made with; it cannot be used with another.
+  serverKey      String
+  label          String
+  lastSentAt     DateTime?
+  createdAt      DateTime       @default(now())
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries     PushDelivery[]
+
+  @@index([userId])
+}
+
+/// Written before sending, so a notification goes to a device at most once.
+model PushDelivery {
+  deviceId       String       @db.Uuid
+  notificationId String       @db.Uuid
+  claimedAt      DateTime     @default(now())
+  device         PushDevice   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, notificationId])
+  @@index([notificationId])
 }
 
 /// One sign-in. endedAt is set only when the person signs out; a closed browser just stops updating lastSeenAt.
@@ -282,6 +317,7 @@ model Notification {
   emailedAt DateTime?
   createdAt DateTime  @default(now())
   user      User      @relation(fields: [userId], references: [id])
+  pushes    PushDelivery[]
 
   @@index([userId, readAt])
   @@index([userId, createdAt])

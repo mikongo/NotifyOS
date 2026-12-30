@@ -1,6 +1,7 @@
 import { Queue, Worker, type ConnectionOptions } from "bullmq";
 import type { PrismaClient } from "@prisma/client";
 import { sendNotificationEmails } from "./email";
+import { sendPushNotifications } from "./push";
 import { notConfigured } from "./errors";
 import { refreshInstagramToken } from "./social";
 import { fundraisingDailyCheck, weeklySearch } from "./fundraising-planning";
@@ -81,6 +82,8 @@ export async function startWorker(db: PrismaClient, options: { connection?: Conn
       await recordHeartbeat(db);
       const { dispatched, recovered } = await dispatchQueued(db, queueEnqueue(queue));
       if (dispatched || recovered) log(`Dispatched ${dispatched}, recovered ${recovered}`);
+      const pushed = await sendPushNotifications(db);
+      if (pushed.sent) log(`Sent ${pushed.sent} notifications to phones`);
       // Once a minute, so several notifications close together arrive as one email.
       if (Date.now() - lastEmailRun >= 60000) {
         lastEmailRun = Date.now();

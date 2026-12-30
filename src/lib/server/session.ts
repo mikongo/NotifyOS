@@ -16,6 +16,9 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   return user;
 });
 
+/** The sign-in this request belongs to, if it was recorded. */
+export const currentSessionId = async () => (await auth())?.sid;
+
 /** Page guard. Call this in every protected page; layouts are not re-run on client navigation. */
 export async function requireUser(permission?: Permission): Promise<SessionUser> {
   const user = await getCurrentUser();
