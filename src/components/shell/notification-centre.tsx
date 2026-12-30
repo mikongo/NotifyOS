@@ -87,6 +87,7 @@ export function NotificationCentre() {
             );
           })}
         </ul>
+        <Link href="/account#phone" className="block border-t p-3 text-center text-xs text-muted-foreground hover:bg-muted">Get these on your phone</Link>
       </PopoverContent>
     </Popover>
   );

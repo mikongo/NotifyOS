@@ -77,7 +77,7 @@ export const FEATURES: Feature[] = [
     howTo: ["Tick a task when it is done.", "Ask Sekani to create a follow-up task with a due date."],
     pages: { "/tasks/all": "All tasks: everyone's tasks you are allowed to see.", "/tasks/calendar": "Calendar: tasks and follow-ups by date." } },
   { key: "account", name: "My account", path: "/account", permission: "authenticated",
-    what: "Your own settings: name, password, two-step sign-in and email notifications.",
+    what: "Your own settings: name, password, two-step sign-in, and email and phone notifications.",
     howTo: ["Turn on two-step sign-in with an authenticator app for extra security."] },
   { key: "activity", name: "Team activity", path: "/activity", permission: "dashboard.read",
     what: "Who is in the BOS now, and when people signed in and signed out.",

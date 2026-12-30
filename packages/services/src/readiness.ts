@@ -13,6 +13,7 @@ const NEEDS = {
   playbooks: ["Playbook.id", "DealPlaybook.id", "DealStage.id", "DealStageFile.stageId", "Document.confidential"],
   sekani: ["SekaniMessage.dedupeKey", "User.addressAs"],
   fundraising: ["FundingOpportunity.amountSought", "FundingOpportunity.reviewOn", "FundingDraft.documentIds"],
+  push: ["PushDevice.serverKey", "PushDelivery.claimedAt"],
 } as const;
 export type Feature = keyof typeof NEEDS;
 

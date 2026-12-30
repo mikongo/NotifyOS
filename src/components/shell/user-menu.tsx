@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { ChevronsUpDown, Download, LogOut, Mail, Settings, ShieldCheck, UserRound } from "@/components/icons";
+import { Bell, ChevronsUpDown, Download, LogOut, Mail, Settings, ShieldCheck, UserRound } from "@/components/icons";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -10,6 +10,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useInstall } from "@/lib/client/install";
+import { dropSubscription } from "@/lib/client/push";
 import { titleCase } from "@/lib/format";
 import { signOutAction } from "@/lib/server/actions";
 
@@ -27,6 +28,11 @@ export function UserMenu({ user: { name, email, roles, mfaEnabled }, canSettings
   const small = !isMobile && state === "collapsed";
   const app = useInstall();
   const [steps, setSteps] = useState(false);
+  const leave = () => startSignOut(async () => {
+    // Stops notifications on this device too. Signing out never waits long for it; the server forgets the device as well.
+    await Promise.race([dropSubscription().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    await signOutAction();
+  });
   const role = roles.map(titleCase).join(", ") || "No roles yet";
   const face = (size: string) => (
     <Avatar className={size}>
@@ -38,6 +44,7 @@ export function UserMenu({ user: { name, email, roles, mfaEnabled }, canSettings
   const rows = [
     { href: "/account", icon: UserRound, label: "Account", note: "Password and profile" },
     { href: "/account", icon: ShieldCheck, label: "Two-step sign-in", note: mfaEnabled ? "On" : "Off, turn it on" },
+    { href: "/account#phone", icon: Bell, label: "Phone notifications", note: "Get them when the app is closed" },
     { href: "/account", icon: Mail, label: "Email notifications", note: "Choose what is emailed" },
     ...(canSettings ? [{ href: "/admin/settings", icon: Settings, label: "System settings", note: "For the whole company" }] : []),
   ];
@@ -86,7 +93,7 @@ export function UserMenu({ user: { name, email, roles, mfaEnabled }, canSettings
           )}
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" className={item} disabled={signingOut} onSelect={() => startSignOut(() => signOutAction())}>
+        <DropdownMenuItem variant="destructive" className={item} disabled={signingOut} onSelect={leave}>
           <span className={icon}><LogOut className="size-4" /></span> {signingOut ? "Signing out..." : "Sign out"}
         </DropdownMenuItem>
       </DropdownMenuContent>

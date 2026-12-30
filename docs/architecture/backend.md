@@ -71,6 +71,17 @@ Base path: `/api/v1`. JSON bodies need `Content-Type: application/json`.
 
 **Public routes:** `GET /health`, `POST /invitations/accept`, the two payment webhooks and the Google Form webhook. Auth.js also serves its own routes under `/api/auth`.
 
+## Phone notifications
+
+Standard Web Push, through `push.ts`. Setup steps for people are in `docs/phone-notifications.md`.
+
+1. `notify()` saves the notification in the caller's transaction, as before. It never sends.
+2. `secured()` and `publicRoute()` count what was saved. If anything was, Next.js `after()` calls `sendPushNotifications` once the response has gone. Vercel keeps the function alive for it, so no worker is needed. The cron routes and the worker call it too, which picks up anything an interrupted request left.
+3. One `INSERT ... ON CONFLICT DO NOTHING RETURNING` into `PushDelivery` claims each notification for each device. Only the run that made the claim sends, so overlapping runs cannot send twice. If the server stops between claiming and sending, that push is lost rather than repeated; the notification is still in the app.
+4. 404 or 410 deletes the device. 429 or 503 releases the claim, so the next run tries again. Any other failure is not retried.
+5. Only unread notifications from the last day, newer than the device, go out, and only while `PushDevice.sessionVersion` matches the person's.
+6. A tap opens `/notifications/{id}`, which asks for sign-in if needed, checks the notification is theirs, marks it read and goes to its page.
+
 ## Business rules that live in the services
 
 | Rule | Where |
@@ -195,6 +206,11 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 | GET | `/health` | Public | Liveness and database check |
 | GET | `/notifications` | Any signed-in user | Your latest notifications and unread count |
 | POST | `/notifications/read` | Any signed-in user | Mark your notifications as read; all of them when ids is omitted |
+| GET, POST | `/me/devices` | Any signed-in user | Your devices that get notifications; turn this one on |
+| POST | `/me/devices/resume` | Any signed-in user | Tie a device that is already on to this sign-in |
+| DELETE | `/me/devices/{id}` | Any signed-in user | Turn one of your devices off |
+| POST | `/me/devices/{id}/test` | Any signed-in user | Send a test to one of your devices |
+| GET, POST, DELETE | `/integrations/push` | `integrations.manage` | Set up, replace or turn off phone notifications |
 | GET | `/search` | Any signed-in user | Global search across the modules your permissions allow |
 
 ### Identity

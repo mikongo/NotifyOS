@@ -28,6 +28,7 @@ function respond(body: { input: Item[]; tools: { name: string }[] }) {
 
 const deployment = { uid: "dpl_stubfailed", name: "notifyos", projectId: "prj_stub", url: "stub.vercel.app", state: "ERROR", target: "production", created: Date.now(),
   meta: { githubCommitRef: "main", githubCommitSha: "abcdef1234567", githubCommitMessage: "Stub commit" } };
+const pushes: { body: string; authorization: string; urgency: string }[] = [];
 let redeploys = 0;
 
 const paystack = new Map<string, { amount: number; currency: string }>();
@@ -39,6 +40,9 @@ createServer((req, res) => {
     const json = (value: unknown) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
     if (req.url === "/health") return json({ ok: true });
     const text = Buffer.concat(chunks).toString();
+    // A stand-in for the phone makers' push services: it keeps what it was sent, still encrypted, for the test to open.
+    if (req.url === "/push" && req.method === "POST") { pushes.push({ body: Buffer.concat(chunks).toString("base64"), authorization: String(req.headers.authorization), urgency: String(req.headers.urgency) }); res.writeHead(201); return res.end(); }
+    if (req.url === "/push/received") return json(pushes);
     if (req.url === "/paystack/transaction/initialize") {
       const body = JSON.parse(text);
       paystack.set(body.reference, { amount: Number(body.amount), currency: body.currency });

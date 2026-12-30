@@ -1890,6 +1890,32 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /integrations/push:
+    get:
+      summary: "Whether phone notifications are set up, and how many devices are on. Never the key"
+      description: "Requires integrations.manage."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: "Make or replace the key for phone notifications. The private key is never returned. Replacing it turns every device off"
+      description: "Requires integrations.manage."
+      responses:
+        "201": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NotConfigured" }
+    delete:
+      summary: "Turn phone notifications off for everyone"
+      description: "Requires integrations.manage."
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /integrations/marketing-agents:
     get:
       summary: "Whether the marketing agents key is on, and when it was last used. Never the key"
@@ -2757,6 +2783,55 @@ paths:
         "503": { description: Email is not set up }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /me/devices:
+    get:
+      summary: "My phones and computers that get notifications while Notify OS is closed. Never their addresses or keys"
+      description: "Any signed-in user, for their own devices only."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      summary: "Turn notifications on for this device"
+      description: "Any signed-in user, for their own devices only. The endpoint must belong to a known push service."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "endpoint, keys (p256dh, auth) from the browser's push subscription, and serverKey, the publicKey it was made with" } } } }
+      responses:
+        "201": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NotConfigured" }
+  /me/devices/resume:
+    post:
+      summary: "Tie a device that is already on to this sign-in. keep is false when the browser should drop its subscription"
+      description: "Any signed-in user, for their own devices only. It never turns a device on."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "endpoint" } } } }
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /me/devices/{id}:
+    delete:
+      summary: "Turn notifications off for one of my devices"
+      description: "Any signed-in user, for their own devices only."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /me/devices/{id}/test:
+    post:
+      summary: "Send a test notification to one of my devices"
+      description: "Any signed-in user, for their own devices only."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /me/preferences:
     get:
       summary: "My preferences"

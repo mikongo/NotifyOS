@@ -10,6 +10,7 @@
 | Employee records | `Employee` | `hr.read` only |
 | National ID, KRA PIN, statutory numbers, bank details, salary | `Employee.sensitive` | Encrypted, `hr.sensitive` only, reads audited |
 | HR documents | `Document` with `isHr` | `hr.read` only, never sent to AI or embedding |
+| Phones and computers that get notifications | `PushDevice` | Address and keys encrypted, seen only by their owner, removed at sign-out and suspension |
 | Other documents | `Document` | Role-based access; AI access only by explicit approval |
 
 ## How the code supports the Act's principles
@@ -47,6 +48,13 @@ These cannot be solved in code:
 - Responses hold names, emails, phone numbers and free text, kept as leads and activities. Include them in the notice and retention schedule. Google keeps its own copy, so an erasure request covers both.
 - Answers are untrusted text. They are stored and shown as plain text, never change an existing record, and never decide who is notified.
 - An agent used by someone with CRM access can read leads and activities, including these answers. What an agent may do is still limited by that person's permissions, and financial or external actions still need approval.
+
+## Phone notifications
+- A lock screen can be read by anyone nearby, so a push never carries the notification's title, text, names, amounts or record. It says at most which area it is about, from fixed words in `push.ts`. HR, finance, admin and anything new say only "You have a new notification."
+- Messages pass through the phone or browser maker's push service: Google, Apple, Mozilla or Microsoft. They are encrypted for the one device, so the service cannot read them, but it does learn that a device was contacted and when. This is a transfer outside Kenya to record with the others.
+- Each device is turned on by its owner. We keep its encrypted address, a short label such as "Android phone, Chrome", and when it was added and last used. Turning it off, signing out, suspension or an expired address deletes them. A password change or two-step reset stops them until that person signs in on the device again.
+- If a phone is lost, change the password or suspend the account: both stop notifications to it.
+- Addresses are accepted, and sent to, only when they belong to those four companies' services, so a stored address cannot be used to reach an internal system.
 
 ## AI agents and voice
 - Text sent to an agent, and what its tools return, goes to OpenAI, which is a transfer of personal data out of Kenya when records name people. Check OpenAI's data processing terms and record this transfer before turning agents on.
