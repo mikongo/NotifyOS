@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { liveUsage } from "../../src/components/sekani/live-session";
+import { shownCalls } from "../../src/components/sekani/shown-calls";
 import { speechParts } from "../../src/components/sekani/speech-parts";
 import { LIVE_MODEL, liveCostOf, speakText, startLiveCall, wasRead, type SocketOpener } from "../../packages/services/src/openai";
 
@@ -82,6 +83,13 @@ describe("a live call", () => {
     expect(liveCostOf(usage)).toBe("0.027600");
     expect(liveUsage(undefined)).toEqual({ textIn: 0, audioIn: 0, cachedTextIn: 0, cachedAudioIn: 0, textOut: 0, audioOut: 0 });
   });
+});
+
+it("keeps an action on screen until it is answered, however much is said after it", () => {
+  const call = (id: string, status: string) => ({ id, tool: "create_task", level: 2, status, summary: null, error: null });
+  const turns = (first: string) => [{ role: "you" as const, calls: [] }, { role: "sekani" as const, calls: [call("a", first)] }, { role: "you" as const, calls: [] }, { role: "sekani" as const, calls: [call("b", "EXECUTED")] }];
+  expect(shownCalls(turns("AWAITING_CONFIRMATION")).map((item) => item.id)).toEqual(["a", "b"]);
+  expect(shownCalls(turns("EXECUTED")).map((item) => item.id)).toEqual(["b"]);
 });
 
 it("splits a reply so the first sentence can be spoken early, losing nothing", () => {

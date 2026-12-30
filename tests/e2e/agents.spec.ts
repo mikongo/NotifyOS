@@ -168,6 +168,8 @@ test.describe("voice, with a fake microphone", () => {
     await panel.getByRole("button", { name: "Send now" }).click();
 
     await expect(panel.getByTestId("voice-transcript")).toHaveText("Please create a task called Voice task");
+    // Talk would stay on and the test microphone would ask again. What was asked is still answered.
+    await panel.getByRole("button", { name: "Turn off the microphone" }).click();
     const call = panel.getByTestId("tool-call");
     await expect(call).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
     await expect(call).toContainText("Voice task");
@@ -334,7 +336,7 @@ test.describe("the Sekani command centre", () => {
     await page.getByRole("button", { name: "Send now" }).click();
     const transcript = page.getByTestId("sekani-transcript");
     await expect(transcript).toContainText("Please create a task called Voice task");
-    await expect(transcript.getByTestId("tool-call")).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
+    await expect(transcript.getByTestId("tool-call").first()).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
     // The stub's reply holds a long unbroken id. The panel hides what spills out, so its own width is what counts.
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 390, height: 844 });

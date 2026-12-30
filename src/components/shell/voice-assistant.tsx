@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { SekaniMark } from "@/components/agents/sekani-mark";
 import { ToolCallList } from "@/components/agents/tool-call-list";
 import { Alert } from "@/components/forms";
+import { shownCalls } from "@/components/sekani/shown-calls";
 import { useSekaniVoice, type Phase } from "@/components/sekani/use-sekani-voice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,7 +83,7 @@ export function VoiceAssistant({ agentKey = "guide" }: { agentKey?: string }) {
           {reply !== null && (
             <div className="mr-8 rounded-2xl rounded-tl-md bg-muted px-3.5 py-2 text-sm whitespace-pre-wrap" data-testid="voice-reply">{reply.text}</div>
           )}
-          <ToolCallList calls={reply?.calls ?? []} onChanged={updateCall} />
+          <ToolCallList calls={shownCalls(turns)} onChanged={updateCall} />
           <form onSubmit={submitTyped} className="flex items-center gap-2 rounded-full border border-input bg-background p-1 pl-1.5 focus-within:ring-2 focus-within:ring-ring/50">
             <Input aria-label="Type instead of speaking" placeholder="Or type here" className="h-8 border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent" value={typed} maxLength={4000} onChange={(event) => setTyped(event.target.value)} />
             <Button type="submit" size="icon" aria-label="Send" className="size-8 shrink-0 rounded-full" disabled={busy || !typed.trim()}><ArrowUp className="size-4" /></Button>

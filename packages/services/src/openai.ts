@@ -25,11 +25,19 @@ function providerError(status: number, what: string) {
 }
 
 async function send(path: string, what: string, init: RequestInit, timeoutMs: number, fetcher: typeof fetch) {
+  const ask = () => fetcher(`${baseUrl()}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  const late = (error: unknown) => error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
   let response: Response;
   try {
-    response = await fetcher(`${baseUrl()}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    // A connection kept open from an earlier request can drop just as it is used again. Nothing asked here changes
+    // anything, so it is asked once more. A slow answer is not: the person has waited long enough.
+    response = await ask().catch(async (error) => {
+      if (late(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      return ask();
+    });
   } catch (error) {
-    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) throw new AppError("openai_timeout", 504, `OpenAI ${what} took too long`);
+    if (late(error)) throw new AppError("openai_timeout", 504, `OpenAI ${what} took too long`);
     throw new AppError("openai_unreachable", 502, `OpenAI ${what} could not be reached`);
   }
   if (!response.ok) throw providerError(response.status, what);

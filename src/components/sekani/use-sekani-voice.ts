@@ -71,14 +71,14 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
 
   const addTurn = useCallback((role: VoiceTurn["role"], text: string, calls: ToolCall[] = []) => {
     const key = `${role}-${count.current++}`;
-    setTurns((current) => [...current.slice(-39), { key, role, text, calls, at: new Date() }]);
+    setTurns((current) => [...recent(current), { key, role, text, calls, at: new Date() }]);
   }, []);
 
   /** Adds a turn, or changes the words of one already shown. No words takes it away. */
   const putTurn = useCallback((key: string, role: VoiceTurn["role"], text: string | null, calls: ToolCall[] = []) => {
     setTurns((current) => {
       const at = current.findIndex((turn) => turn.key === key);
-      if (at < 0) return text === "" ? current : [...current.slice(-39), { key, role, text: text ?? "", calls, at: new Date() }];
+      if (at < 0) return text === "" ? current : [...recent(current), { key, role, text: text ?? "", calls, at: new Date() }];
       const next = { ...current[at], text: text ?? current[at].text, calls: [...current[at].calls, ...calls] };
       return next.text || next.calls.length ? current.with(at, next) : current.toSpliced(at, 1);
     });
@@ -477,5 +477,8 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
 
   return { phase, talking, recorded, turns, error, canReplay: clips.length > 0 && !talking, meter, listen, finishListening, interrupt, stop, say, send, replay, updateCall };
 }
+
+/** Keeps the page light, but never drops an action that is still waiting for a press. */
+const recent = (turns: VoiceTurn[]) => turns.filter((turn, at) => at >= turns.length - 39 || turn.calls.some((call) => call.status === "AWAITING_CONFIRMATION"));
 
 const loudness = (samples: Uint8Array) => samples.reduce((sum, sample) => sum + Math.abs(sample - 128), 0) / samples.length / 128;
