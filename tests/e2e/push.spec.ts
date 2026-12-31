@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fakeBrowser } from "../support/push";
 import { E2E_PASSWORD } from "./global-setup";
 
@@ -19,6 +19,22 @@ async function login(page: Page, email = EMAIL, to = "/login") {
   await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible();
 }
 
+/** Signs in as the form does, without opening the person's home page. In development each page is built on first use, and those took most of the time limit. */
+async function signIn(page: Page, email: string) {
+  const { csrfToken } = await (await page.request.get("/api/auth/csrf")).json() as { csrfToken: string };
+  await page.request.post("/api/auth/callback/credentials", { headers: { "X-Auth-Return-Redirect": "1" }, form: { csrfToken, email, password: E2E_PASSWORD, totp: "" } });
+  const session = await (await page.request.get("/api/auth/session")).json() as { user?: { email?: string } } | null;
+  expect(session?.user?.email).toBe(email);
+}
+
+/** A click before the page's scripts have started does nothing, so try until it takes effect. */
+async function clickUntil(button: Locator, reacted: () => Promise<void>) {
+  await expect(async () => {
+    if (await button.isVisible()) await button.click({ timeout: 5000 });
+    await reacted();
+  }).toPass();
+}
+
 async function pretendPush(page: Page, subscription: ReturnType<typeof fakeBrowser>["subscription"]) {
   await page.addInitScript((given) => {
     const made = { endpoint: given.endpoint, toJSON: () => given, unsubscribe: async () => { localStorage.removeItem("pretend-push"); return true; } };
@@ -29,16 +45,18 @@ async function pretendPush(page: Page, subscription: ReturnType<typeof fakeBrows
 
 test("an admin turns it on, a person adds their device, and a notification reaches it with the app closed", async ({ page, context, request, browser }) => {
   const admin = await browser.newPage();
-  await login(admin, "shell-admin@notify.test");
+  await signIn(admin, "shell-admin@notify.test");
   await admin.goto("/admin/integrations");
   const card = admin.getByTestId("integration-push");
-  await card.getByRole("button", { name: "Turn on" }).click();
+  // It is disabled while the key is being made.
+  const turnOn = card.getByRole("button", { name: "Turn on", disabled: false });
+  await clickUntil(turnOn, () => expect(turnOn).toHaveCount(0, { timeout: 5000 }));
   await expect(card).toContainText("0 devices are on");
 
   await context.grantPermissions(["notifications"]);
   const device = fakeBrowser("e2e-device");
   await pretendPush(page, device.subscription);
-  await login(page);
+  await signIn(page, EMAIL);
   await page.goto("/account#phone");
   const phone = page.getByTestId("phone-notifications");
   await phone.getByRole("button", { name: "Turn on for this device" }).click();
@@ -77,11 +95,13 @@ test("an admin turns it on, a person adds their device, and a notification reach
   expect(await aboutSekani()).toHaveLength(1);
 
   // Signing out stops this device on both sides.
-  await page.getByRole("button", { name: "User menu" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  const signOut = page.getByRole("menuitem", { name: "Sign out" });
+  await clickUntil(page.getByRole("button", { name: "User menu" }), () => expect(signOut).toBeVisible({ timeout: 5000 }));
+  await signOut.click();
   await expect(page).toHaveURL(/\/login/);
   await admin.reload();
   await expect(card).toContainText("0 devices are on");
+  await admin.close();
 
   // A tap while signed out asks for sign-in first, then opens the right page.
   await page.goto(push.message.url);
@@ -90,7 +110,6 @@ test("an admin turns it on, a person adds their device, and a notification reach
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/ai$/);
-  await admin.close();
 });
 
 test("someone else's notification, and any other return address, lead home", async ({ page }) => {
