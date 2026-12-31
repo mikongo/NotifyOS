@@ -191,7 +191,7 @@ export function marketingMcpServer(db: PrismaClient, user: AuthUser) {
     ({ campaignId }) => reply(() => campaignResults(db, user, campaignId)));
 
   server.registerTool("save_document", {
-    description: "Save research, a plan, a design or a report in Documents. Send `text` for text files (.md, .txt, .csv) or `base64` for others, up to 3 MB.",
+    description: "Save research, a plan, a design or a report with the marketing team's files, listed under Marketing, Agents. Send `text` for text files (.md, .txt, .csv) or `base64` for others, up to 3 MB.",
     inputSchema: z.object({
       agent, campaignId: id, kind: z.enum(["research", "plan", "design", "report"]), title: z.string().trim().min(1).max(200),
       filename: z.string().trim().min(1).max(200), text: z.string().optional(), base64: z.string().optional(),

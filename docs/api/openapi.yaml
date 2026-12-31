@@ -2293,7 +2293,7 @@ paths:
         "422": { $ref: "#/components/responses/Invalid" }
   /documents:
     get:
-      summary: "Documents the caller may open"
+      summary: "Documents the caller may open, without the marketing agents' drafts"
       description: "Requires documents.read."
       responses:
         "200": { description: Success }

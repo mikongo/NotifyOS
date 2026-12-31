@@ -54,6 +54,7 @@ the MCP server at `/api/v1/mcp`.
 Tools: `list_launched_campaigns`, `campaign_results`, `save_document`, `save_draft_content`, `request_content_approval`,
 `approval_status`. None can approve, publish, schedule, send, spend, delete or change settings.
 
+- Files the agents save are listed under Marketing → Agents, not on the Documents page.
 - Documents are limited to Marketing, Marketing Lead and Founder Director (Super Admins see all) and are not approved
   for AI. Like every upload, their text is embedded with OpenAI when a key is set.
 - Files sent by the agents can be 3 MB at most. Keep larger ones in the shared folder, set its link on the card, and name

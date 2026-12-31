@@ -179,11 +179,11 @@ export const AGENT_TOOLS: AgentTool[] = [
     schema: z.object({ campaignId: uuid }).strict(), run: async ({ db }, args) => listCampaignDesigns(db, await actingAgentsUser(db), args.campaignId) }),
   tool({ name: "save_marketing_document", description: "Save research, a plan, a design brief or a report as a text document.", level: 2, permission: "marketing.write",
     schema: z.object({ campaignId: uuid, kind: z.enum(["research", "plan", "design", "report"]), title: text(200), filename: z.string().trim().regex(/\.(md|txt|csv)$/i, "End the name in .md, .txt or .csv").max(200), text: text(20000) }).strict(),
-    summarise: async (_db, args) => `Save "${args.title}" in Documents.`,
+    summarise: async (_db, args) => `Save "${args.title}" with the marketing team's files.`,
     run: async ({ db, agentKey }, args) => saveAgentDocument(db, await actingAgentsUser(db), { ...args, agent: agentKey! }) }),
-  tool({ name: "save_design_image", description: "Save a finished PNG, JPG, WebP or PDF from /mnt/session/outputs/ to Documents, so people can see it and it can be attached to a post by its document id. Use a new file name for each version. At most 4 MB.", level: 2, permission: "marketing.write",
+  tool({ name: "save_design_image", description: "Save a finished PNG, JPG, WebP or PDF from /mnt/session/outputs/ with the marketing team's files, so people can see it and it can be attached to a post by its document id. Use a new file name for each version. At most 4 MB.", level: 2, permission: "marketing.write",
     schema: z.object({ campaignId: uuid, title: text(200), filename: z.string().trim().regex(/^[\w.-]+\.(png|jpe?g|webp|pdf)$/i, "Give only the file name, ending in .png, .jpg, .webp or .pdf").max(200) }).strict(),
-    summarise: async (_db, args) => `Save the design "${args.title}" in Documents.`,
+    summarise: async (_db, args) => `Save the design "${args.title}" with the marketing team's files.`,
     run: async ({ db, agentKey, workspaceFile }, args) => {
       if (!workspaceFile) throw badRequest("Images can be saved only when the agent runs from the Marketing project");
       return saveAgentDocument(db, await actingAgentsUser(db), { agent: agentKey!, campaignId: args.campaignId, kind: "design", title: args.title, filename: args.filename, bytes: await workspaceFile(args.filename) });

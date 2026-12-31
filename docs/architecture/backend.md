@@ -409,7 +409,7 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
-| GET | `/documents` | `documents.read` | Documents the caller may open |
+| GET | `/documents` | `documents.read` | Documents the caller may open, without the marketing agents' drafts |
 | POST | `/documents` | `documents.read` | Upload a document, at most 10 MB. Contents must match the file type |
 | DELETE | `/documents/{id}` | `documents.read` | Archive a document |
 | GET | `/documents/{id}` | `documents.read` | Document details and versions |
