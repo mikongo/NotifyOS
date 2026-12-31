@@ -4,6 +4,7 @@ import { agentsPaused, ALL_PAUSED, assertAgentsMayRun, closeInterruptedRuns, mem
 import { memoryContext, recallMemories, rememberRun, type Memory } from "./agent-memory";
 import { AGENT_DEFINITIONS, agentDefinition, canUseAgent, ensureClaudeAgents, overBudget } from "./agent-registry";
 import { AGENT_TOOLS, findTool, LEAVES_A_DRAFT, OUTSIDE_TEXT, toolJsonSchema, type AgentTool, type ToolContext } from "./agent-tools";
+import { askProject, projectReady, WITHHELD_FROM_WEB } from "./agent-projects";
 import { requestApproval } from "./approvals";
 import { audit } from "./audit";
 import { CLAUDE_MISSING, claudeConfigured, claudeMessages, isClaudeModel } from "./claude";
@@ -11,7 +12,6 @@ import type { Embedder } from "./embeddings";
 import { AppError, conflict, forbidden, notConfigured, notFound } from "./errors";
 import { pageContextLine } from "./feature-guide";
 import { loadSessionUser } from "./identity";
-import { askMarketingProject, marketingProjectReady } from "./marketing-project";
 import { notify } from "./notifications";
 import { addressLine, savedAddress, SEKANI_CHARACTER } from "./sekani-voice";
 import { teamPaused } from "./team-board";
@@ -156,7 +156,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   const claude = isClaudeModel(agent.model);
   if (!client && !(claude ? claudeConfigured() : openAiConfigured())) throw notConfigured(claude ? CLAUDE_MISSING : OPENAI_MISSING);
   const project = agentDefinition(agent.key)?.project;
-  const fromProject = !client && claude && !!project && marketingProjectReady();
+  const fromProject = !client && claude && !!project && !!team && projectReady(team);
   // One session holds the conversation, so two requests at once would mix their answers.
   if (fromProject && input.conversationId && await db.agentRun.count({ where: { conversationId: input.conversationId, userId: user.id, agentId: agent.id, status: "RUNNING", startedAt: { gte: new Date(Date.now() - 300_000) } } })) throw conflict("The agent is still working on your last message");
   const send = client ?? (claude ? claudeMessages() : openAiResponses());
@@ -187,8 +187,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
 
   const maxLevel = Math.min(agent.maxLevel, input.maxLevel ?? 3) as AutonomyLevel;
   const allowed = toolsFor(agent.key, maxLevel, user).filter((item) => fromProject
-    // An agent that opens web pages gets no company documents, so a hostile page cannot ask for them.
-    ? !(project?.web && item.name === "search_documents")
+    ? !(project?.web && WITHHELD_FROM_WEB.includes(item.name))
     // There is no workspace to take an image from.
     : item.name !== "save_design_image");
   const run = await db.agentRun.create({
@@ -223,9 +222,9 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
       ? { status: "limit_reached", error: "This agent has reached its tool limit for one request. Answer with what you have." }
       : await invokeTool({ db, user, run, maxLevel, agentName: agent.name, allowed, context }, name, args));
     const personal = `${agent.key === "guide" ? `\n\n${SEKANI_CHARACTER}` : ""}${address}${pageLine ? `\n${pageLine}` : ""}${memoryContext(remembered)}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`;
-    if (fromProject && project) {
-      const output = await askMarketingProject(db, {
-        userId: user.id, conversationId: run.conversationId, agentKey: agent.key, model: agent.model, context: `${GROUND_RULES}\n${todayLine()}${personal}`,
+    if (fromProject && project && team) {
+      const output = await askProject(db, {
+        team, userId: user.id, conversationId: run.conversationId, agentKey: agent.key, model: agent.model, context: `${GROUND_RULES}\n${todayLine()}${personal}`,
         message, history, tools: allowed.map(asFunctionTool), access: project, usage,
         callTool: (name, args, workspaceFile) => { context.workspaceFile = workspaceFile; return invoke(name, args); }, pollMs: deps.projectPollMs, deadlineMs: deps.projectDeadlineMs,
       });

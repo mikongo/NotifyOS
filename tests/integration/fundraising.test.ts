@@ -6,6 +6,7 @@ import { decideApproval, listApprovals, requestApproval } from "../../packages/s
 import {
   answerTransfer, getFunding, markSubmitted, offerTransfer, planDates, pursue, recordResult, requestFundingApproval, saveAnalysis, saveDraft, saveOpportunity, saveReview, fundingOverview, saveFundingTargets } from "../../packages/services/src/fundraising";
 import { bookWorkTime, fundraisingDailyCheck, setAutopilot, weeklySearch } from "../../packages/services/src/fundraising-planning";
+import { AppError } from "../../packages/services/src/errors";
 import { canManagePlaybooks } from "../../packages/services/src/playbooks";
 import { loadSessionUser } from "../../packages/services/src/identity";
 import { actingFundraisingUser } from "../../packages/services/src/marketing-team";
@@ -162,6 +163,11 @@ describe("fundraising", () => {
     expect((await weeklySearch(prisma, now, search)).searched).toBe(true);
     expect((await weeklySearch(prisma, now, search)).searched).toBe(false);
     expect(asked).toEqual([owner.id]);
+    // Running out of time keeps what was saved and tells the owner. Any other failure is still a failure.
+    const failing = (code: string) => (async () => { throw new AppError(code, 504, "Stopped"); }) as never;
+    expect((await weeklySearch(prisma, new Date("2027-03-08T05:00:00.000Z"), failing("agent_timeout"))).searched).toBe(true);
+    expect(await prisma.notification.count({ where: { userId: owner.id, title: "The weekly search ran out of time" } })).toBe(1);
+    await expect(weeklySearch(prisma, new Date("2027-03-15T05:00:00.000Z"), failing("claude_failed"))).rejects.toThrow("Stopped");
     await setAutopilot(prisma, owner, false);
   });
 

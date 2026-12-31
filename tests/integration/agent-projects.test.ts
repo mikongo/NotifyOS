@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { runAgent } from "../../packages/services/src/agent-runner";
+import { getFunding, pursue, saveOpportunity } from "../../packages/services/src/fundraising";
 import { loadSessionUser } from "../../packages/services/src/identity";
 import { integrationStatuses } from "../../packages/services/src/integrations";
 import { createCampaign } from "../../packages/services/src/marketing";
@@ -8,6 +9,7 @@ import { assertTestDatabase, makeUser, resetDatabase } from "../support/db";
 
 const prisma = new PrismaClient();
 const TOKEN = "github-token-for-tests";
+const FUNDING_TOKEN = "fundraising-token-for-tests";
 
 async function actorFor(email: string, roles: string[]) {
   const user = await makeUser(prisma, email, roles);
@@ -43,7 +45,7 @@ function hosted(scripts: Event[][], files: { id: string; filename: string; creat
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
     calls.push({ method, path: url.pathname, body });
     const [, , kind, id, sub] = url.pathname.split("/");
-    if (kind === "environments") return json({ id: `env_${String(body.name).startsWith("notify-os-marketing-research") ? "web" : "closed"}` });
+    if (kind === "environments") return json({ id: `env_${String(body.name).includes("-research-") ? "web" : "closed"}` });
     if (kind === "agents") return json({ id: "agent_1" });
     if (kind === "files" && !id) return json({ data: files.map(({ bytes, ...file }) => ({ ...file, size_bytes: bytes.length, type: "file" })), has_more: false });
     if (kind === "files") return new Response(new Uint8Array(files.find((file) => file.id === id)!.bytes));
@@ -76,6 +78,8 @@ beforeEach(async () => {
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   vi.stubEnv("MARKETING_REPO_URL", "https://github.com/example/marketing.git");
   vi.stubEnv("MARKETING_REPO_TOKEN", TOKEN);
+  vi.stubEnv("FUNDRAISING_REPO_URL", "https://github.com/example/fundraising.git");
+  vi.stubEnv("FUNDRAISING_REPO_TOKEN", FUNDING_TOKEN);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 afterAll(() => prisma.$disconnect());
@@ -213,6 +217,64 @@ describe("the marketing agents, run from the Marketing project", () => {
       return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", content: [{ type: "text", text: "Built in." }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }), { headers: { "Content-Type": "application/json" } });
     });
     expect((await ask(admin, "Hi")).output).toBe("Built in.");
+    expect(paths).toEqual(["/v1/messages"]);
+  });
+});
+
+describe("the fundraising agents, run from the Fundraising project", () => {
+  const grant = { name: "Example Grant", kind: "GRANT" as const, organiser: "Example Foundation", officialLink: "https://example.org/grant" };
+  type Session = { environment_id: string; resources: object[]; agent: { system: string; tools: { name?: string; configs?: { name: string }[] }[] } };
+
+  it("opens its own project, follows the right playbook and gives each agent only what its work needs", async () => {
+    const owner = await actorFor("owner@example.test", ["FUNDRAISING"]);
+    const agents = [["opportunity-scout", "scout"], ["opportunity-analyst", "analyst"], ["winning-strategist", "strategist"], ["application-writer", "writer"], ["applications-coordinator", "coordinator"]];
+    const fake = hosted(agents.map(() => [says("Hello."), idle()]));
+    for (const [key] of agents) await ask(owner, "Hi", undefined, {}, key);
+    const made = fake.of(/\/sessions$/).map((call) => call.body as Session);
+    made.forEach(({ resources, agent }, index) => {
+      expect(resources).toEqual([{ type: "github_repository", url: "https://github.com/example/fundraising", mount_path: "/workspace/fundraising", authorization_token: FUNDING_TOKEN }]);
+      expect(agent.system).toContain(`/workspace/fundraising/playbooks/${agents[index][1]}.md`);
+      // The instructions written into Notify OS are not used once the project is.
+      expect(agent.system).not.toContain("You work in the fundraising and events team");
+      const tools = agent.tools.slice(1).map((item) => item.name);
+      const web = index < 3;
+      expect(agent.tools[0].configs!.map((item) => item.name).slice(5)).toEqual(web ? ["web_search", "web_fetch"] : []);
+      expect([tools.includes("search_documents"), tools.includes("application_emails")]).toEqual([!web, !web]);
+      expect(tools).toContain("funding_context");
+    });
+    expect(made.map((session) => session.environment_id)).toEqual(["env_web", "env_web", "env_web", "env_closed", "env_closed"]);
+  });
+
+  it("saves drafts in Notify OS, but only once a person has chosen to pursue", async () => {
+    const owner = await actorFor("owner@example.test", ["FUNDRAISING"]);
+    const { id } = await saveOpportunity(prisma, owner, grant);
+    const draft = () => wants("save_funding_draft", { opportunityId: id, text: "Our answer" });
+    hosted([[draft(), says("Not yet."), idle()], [draft(), says("Saved."), idle()]]);
+    const early = await ask(owner, "PURSUE. Write it", undefined, {}, "application-writer");
+    expect(early.toolCalls).toMatchObject([{ status: "FAILED" }]);
+    await pursue(prisma, owner, id, { ownerId: owner.id });
+    await ask(owner, "Write it", early.conversationId, {}, "application-writer");
+    expect(await getFunding(prisma, id)).toMatchObject({ status: "PREPARING", drafts: [{ version: 1, text: "Our answer" }] });
+  });
+
+  it("keeps the two projects apart: one can be connected without the other", async () => {
+    const admin = await actorFor("admin@example.test", ["SUPER_ADMIN"]);
+    expect(JSON.stringify(integrationStatuses())).not.toContain(FUNDING_TOKEN);
+    const fake = hosted([[says("Funding."), idle()], [says("Marketing."), idle()], [failed("repository_authentication_error"), idle()]]);
+    await ask(admin, "Hi", undefined, {}, "application-writer");
+    await ask(admin, "Hi");
+    expect(fake.of(/\/environments$/)).toHaveLength(4);
+    const [funding, marketing] = fake.of(/\/sessions$/).map((call) => JSON.stringify(call.body));
+    expect(funding).not.toContain(TOKEN);
+    expect(marketing).not.toContain(FUNDING_TOKEN);
+    await expect(ask(admin, "Hi", undefined, {}, "opportunity-scout")).rejects.toThrow("The Fundraising project could not be opened on GitHub");
+    vi.stubEnv("FUNDRAISING_REPO_TOKEN", "");
+    const paths: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      paths.push(new URL(url).pathname);
+      return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", content: [{ type: "text", text: "Built in." }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }), { headers: { "Content-Type": "application/json" } });
+    });
+    expect((await ask(admin, "Hi", undefined, {}, "application-writer")).output).toBe("Built in.");
     expect(paths).toEqual(["/v1/messages"]);
   });
 });

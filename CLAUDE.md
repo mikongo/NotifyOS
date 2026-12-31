@@ -18,8 +18,9 @@ Done: Phases 1-8 (see docs/architecture/backend.md). Existing, tested: accountin
 - Agents read documents only through searchDocuments with forAgent: true.
 - Agents reach data only through typed tools in agent-tools.ts. A financial or external tool is level 3, so it goes through approval, and anything that changes data needs a summarise function.
 - OpenAI is reached only through openai.ts and embeddings.ts. A missing key raises a clear error; nothing is ever simulated.
-- The marketing team runs from the Marketing project on GitHub (marketing-project.ts) once its address and token are saved. What they should do and how lives only in that project; never copy it here. The hosted session gets no Notify OS key, and never both scripts and the web: its tool calls run here through invokeTool, as the person asking.
-- Anthropic is reached only through claude.ts (marketing-project.ts takes its client from there). Agents whose model starts "claude-" run there, through the same runner, tools and approvals as the rest.
+- The marketing team runs from the Marketing project on GitHub (agent-projects.ts) once its address and token are saved. What they should do and how lives only in that project; never copy it here. The hosted session gets no Notify OS key, and never both scripts and the web: its tool calls run here through invokeTool, as the person asking.
+- The fundraising team runs the same way from the Fundraising project on GitHub. agent-projects.ts says only where things are in Notify OS; how to do the work lives in that project. Its private files never go into either repository: company facts are typed under Fundraising, Facts and proof. An agent that opens web pages gets no documents or emails.
+- Anthropic is reached only through claude.ts (agent-projects.ts takes its client from there). Agents whose model starts "claude-" run there, through the same runner, tools and approvals as the rest.
 - The marketing team's tools write as the "Marketing agents" user, so the person asking can approve the result. They never approve, publish or send.
 - Workflow handlers change data only inside their transaction, so a retry cannot repeat a side effect. New events go through emitWorkflow.
 - Never list documents or their text except through documentAccessFilter in documents.ts.

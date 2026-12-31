@@ -253,10 +253,10 @@ test.describe.serial("marketing and partnerships", () => {
     expect((await listTools(key)).status).toBe(401);
   });
 
-  test("an admin connects the Marketing project without the token ever coming back", async ({ page }) => {
+  for (const [name, key] of [["Marketing", "marketing-project"], ["Fundraising", "fundraising-project"]]) test(`an admin connects the ${name} project without the token ever coming back`, async ({ page }) => {
     await login(page, ADMIN);
     await page.goto("/admin/integrations");
-    const card = page.getByTestId("integration-marketing-project");
+    const card = page.getByTestId(`integration-${key}`);
     await expect(card).toContainText("Not set");
     await card.getByRole("button", { name: "Edit" }).click();
     const dialog = page.getByRole("dialog");
@@ -576,8 +576,13 @@ test.describe.serial("documents", () => {
 
 test("a director sees who signed in and out", async ({ browser }) => {
   const person = await session(browser, MEMBER);
-  await person.page.getByRole("button", { name: "User menu" }).click();
-  await person.page.getByRole("menuitem", { name: /sign out/i }).click();
+  // The button shows before the page's scripts have started, and a click made then is lost, so try until the menu opens.
+  const signOut = person.page.getByRole("menuitem", { name: /sign out/i });
+  await expect(async () => {
+    if (!(await signOut.isVisible())) await person.page.getByRole("button", { name: "User menu" }).click({ timeout: 5000 });
+    await expect(signOut).toBeVisible({ timeout: 5000 });
+  }).toPass();
+  await signOut.click();
   await expect(person.page).toHaveURL(/\/login/);
   await person.context.close();
 
