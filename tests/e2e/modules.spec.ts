@@ -556,8 +556,13 @@ test.describe.serial("documents", () => {
 
 test("a director sees who signed in and out", async ({ browser }) => {
   const person = await session(browser, MEMBER);
-  await person.page.getByRole("button", { name: "User menu" }).click();
-  await person.page.getByRole("menuitem", { name: /sign out/i }).click();
+  // The button shows before the page's scripts have started, and a click made then is lost, so try until the menu opens.
+  const signOut = person.page.getByRole("menuitem", { name: /sign out/i });
+  await expect(async () => {
+    if (!(await signOut.isVisible())) await person.page.getByRole("button", { name: "User menu" }).click({ timeout: 5000 });
+    await expect(signOut).toBeVisible({ timeout: 5000 });
+  }).toPass();
+  await signOut.click();
   await expect(person.page).toHaveURL(/\/login/);
   await person.context.close();
 
