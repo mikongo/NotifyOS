@@ -167,7 +167,7 @@ describe("before the database update", () => {
     migrate("prisma/schema.prisma");
     // Missing parts are looked for again after 30 seconds.
     expect(await databaseReady(db, "activity", Date.now() + 31_000)).toBe(true);
-    for (const feature of ["hr", "playbooks", "fundraising", "sekani", "push", "email"] as const) expect(await databaseReady(db, feature)).toBe(true);
+    for (const feature of ["hr", "playbooks", "fundraising", "sekani", "push", "email", "safety"] as const) expect(await databaseReady(db, feature)).toBe(true);
     expect(await startSession(db, boss.id)).toBeTruthy();
     expect((await listPlaybooks(db, boss)).length).toBeGreaterThan(0);
     await setLeadDepartments(db, boss.id, member.id, ["PROJECT_MANAGER"]);

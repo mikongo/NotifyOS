@@ -25,7 +25,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   const items = toClient(content);
   const [approvals, documents] = await Promise.all([
     contentApprovalStates(db, content),
-    canWrite && hasPermission(user, "documents.read") ? listDocuments(db, user) : [],
+    canWrite && hasPermission(user, "documents.read") ? listDocuments(db, user, { withMarketingDrafts: true }) : [],
   ]);
   return (
     <>

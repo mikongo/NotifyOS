@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { cosineSimilarity, embeddingsConfigured, openAiEmbedder, type Embedder } from "./embeddings";
+import { cosineSimilarity, embeddingsConfigured, type Embedder } from "./embeddings";
 
 /**
  * Sekani's memory of one person's past conversations. Every read and write is scoped to that person, so nobody,
@@ -14,9 +14,6 @@ const SCAN_LIMIT = 500;
 const MIN_SCORE = 0.3;
 
 export type Memory = { id: string; text: string; agentKey: string; createdAt: Date; score: number };
-
-/** The embedder for memory, or null when embeddings are off or there is no OpenAI key. */
-export const memoryEmbedder = (): Embedder | null => (embeddingsConfigured() ? openAiEmbedder() : null);
 
 const nairobiDate = (when: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(when);
 const clip = (value: string, max: number) => (value.length <= max ? value : `${value.slice(0, max - 3)}...`);

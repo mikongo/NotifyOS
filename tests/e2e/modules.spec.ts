@@ -430,6 +430,26 @@ test.describe.serial("documents", () => {
     await expect(page.getByTestId("search-notice")).toContainText("OPENAI_API_KEY");
   });
 
+  test("a file the marketing agents save is listed with the agents, not in Documents", async ({ browser }) => {
+    const director = await session(browser, "shell-founder@notify.test");
+    const request = director.page.request;
+    const admin = await session(browser, ADMIN);
+    const { key } = (await (await admin.page.request.post("/api/v1/integrations/marketing-agents", { headers: ORIGIN })).json()).data;
+    await admin.context.close();
+    const campaign = await (await request.post("/api/v1/campaigns", { data: { name: "Drafts campaign", status: "ACTIVE" }, headers: ORIGIN })).json();
+    const details = new URLSearchParams({ agent: "market-researcher", campaignId: campaign.data.id, title: "Agent draft", filename: "draft.txt", kind: "research" });
+    const saved = await request.post(`/api/v1/mcp/upload?${details}`, { data: Buffer.from("Quokka research"), headers: { ...ORIGIN, Authorization: `Bearer ${key}`, "Content-Type": "application/octet-stream" } });
+    expect(saved.status()).toBe(201);
+
+    await director.page.goto("/documents?q=quokka");
+    await expect(director.page.getByTestId("search-results")).toContainText("Nothing found");
+    await expect(director.page.getByText("Agent draft")).toHaveCount(0);
+    await director.page.goto("/marketing/agents");
+    await director.page.getByTestId("agent-files").getByRole("link", { name: "Agent draft" }).click();
+    await expect(director.page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
+    await director.context.close();
+  });
+
   test("a Word file is searchable, and a disguised file is refused", async ({ page }) => {
     await login(page, MARKETER);
     await page.goto("/documents");

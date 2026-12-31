@@ -9,8 +9,8 @@ export type Embedder = (texts: string[]) => Promise<number[][]>;
 /** OPENAI_EMBEDDINGS=off turns vector search off while keeping the agents on, such as to control cost. */
 export const embeddingsConfigured = () => Boolean(configValue("OPENAI_API_KEY")) && process.env.OPENAI_EMBEDDINGS !== "off";
 
-/** Calls OpenAI directly. With no key it raises rather than returning anything, so nothing is ever simulated. */
-export function openAiEmbedder(fetcher: typeof fetch = fetch): Embedder {
+/** Calls OpenAI directly; the app reaches it through meteredEmbedder in ai-spend.ts, which counts the cost. With no key it raises rather than returning anything, so nothing is ever simulated. */
+export function openAiEmbedder(fetcher: typeof fetch = fetch, onUsage?: (tokens: number) => void): Embedder {
   return async (texts) => {
     const key = configValue("OPENAI_API_KEY");
     if (!key) throw notConfigured("OPENAI_API_KEY is not set, so vector search is off");
@@ -24,7 +24,8 @@ export function openAiEmbedder(fetcher: typeof fetch = fetch): Embedder {
       });
       // The status only: a provider's error body can echo request contents.
       if (!response.ok) throw new AppError("embedding_failed", 502, `OpenAI embeddings returned status ${response.status}`);
-      const json = await response.json() as { data: { index: number; embedding: number[] }[] };
+      const json = await response.json() as { data: { index: number; embedding: number[] }[]; usage?: { total_tokens?: number } };
+      onUsage?.(json.usage?.total_tokens ?? 0);
       const ordered = [...json.data].sort((a, b) => a.index - b.index);
       if (ordered.length !== Math.min(BATCH_SIZE, texts.length - i)) throw new AppError("embedding_failed", 502, "OpenAI embeddings returned the wrong number of results");
       vectors.push(...ordered.map((item) => item.embedding));

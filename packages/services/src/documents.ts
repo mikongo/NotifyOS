@@ -2,11 +2,13 @@ import { createHash } from "node:crypto";
 import type { DocumentVisibility, Prisma, PrismaClient } from "@prisma/client";
 import { audit } from "./audit";
 import { chunkPages, extractText, validateUpload } from "./document-parsing";
-import { cosineSimilarity, embeddingsConfigured, openAiEmbedder, type Embedder } from "./embeddings";
+import { meteredEmbedder } from "./ai-spend";
+import { cosineSimilarity, embeddingsConfigured, type Embedder } from "./embeddings";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { deleteFile, getFile, newStorageKey, putFile, storageConfigured } from "./file-storage";
 import { databaseReady, requireDatabase } from "./readiness";
 import { hasPermission, type AuthUser } from "./rbac";
+import { MARKETING_AGENTS_EMAIL } from "./service-accounts";
 
 const person = { select: { email: true, name: true } } as const;
 
@@ -51,13 +53,26 @@ function assertCanChange(user: AuthUser, document: { isHr: boolean }) {
 
 // ---- Listing ---------------------------------------------------------------------------------------------------
 
-export function listDocuments(db: PrismaClient, user: AuthUser) {
+/** Files the marketing agents saved are working drafts. They are listed under Marketing, Agents, never on the Documents page. */
+const MARKETING_DRAFTS = { owner: { email: MARKETING_AGENTS_EMAIL } } satisfies Prisma.DocumentWhereInput;
+export const NO_MARKETING_DRAFTS = { NOT: MARKETING_DRAFTS } satisfies Prisma.DocumentWhereInput;
+
+/** `withMarketingDrafts` is for choosing what to attach to a post. */
+export function listDocuments(db: PrismaClient, user: AuthUser, options: { withMarketingDrafts?: boolean } = {}) {
   return db.document.findMany({
-    where: accessFilter(user), orderBy: { updatedAt: "desc" }, take: 300,
+    where: { ...accessFilter(user), ...(options.withMarketingDrafts ? {} : NO_MARKETING_DRAFTS) }, orderBy: { updatedAt: "desc" }, take: 300,
     select: {
       id: true, title: true, category: true, visibility: true, isHr: true, approvedForAi: true, updatedAt: true, owner: person,
       currentVersion: { select: { version: true, filename: true, size: true, parseStatus: true, embedStatus: true } },
     },
+  });
+}
+
+/** Every file the marketing agents saved, for any campaign, that this person may open. */
+export function listMarketingDrafts(db: PrismaClient, user: AuthUser) {
+  return db.document.findMany({
+    where: { ...accessFilter(user), ...MARKETING_DRAFTS }, orderBy: { updatedAt: "desc" }, take: 300,
+    select: { id: true, title: true, category: true, updatedAt: true },
   });
 }
 
@@ -138,7 +153,7 @@ async function embedVersion(db: PrismaClient, versionId: string, embedder?: Embe
     return;
   }
   try {
-    const vectors = await (embedder ?? openAiEmbedder())(chunks.map((chunk) => chunk.text));
+    const vectors = await (embedder ?? meteredEmbedder(db))(chunks.map((chunk) => chunk.text));
     await db.$transaction(chunks.map((chunk, index) => db.documentChunk.update({ where: { id: chunk.id }, data: { embedding: vectors[index] } })));
     await db.documentVersion.update({ where: { id: versionId }, data: { embedStatus: "DONE", embedError: null } });
   } catch (error) {
@@ -273,12 +288,13 @@ export type NamedDocument = { documentId: string; title: string; filename: strin
  * Searches the current version of documents the person may open, and every result says where it came from. Keyword search
  * always runs. Vector search joins in when the embedder is available and chunks have vectors, and `mode` reports which ran.
  * With forAgent, only documents approved for AI count, and HR documents never do, whoever is asking.
+ * For people it covers what the Documents page lists, so the marketing agents' drafts are left out.
  * `named` lists documents whose name holds every word searched for, which finds files with no readable text.
  */
 export async function searchDocuments(db: PrismaClient, user: AuthUser, input: { query: string; limit?: number; forAgent?: boolean }, embedder?: Embedder) {
   const limit = input.limit ?? 10;
   const allowed = await db.document.findMany({
-    where: { ...accessFilter(user), ...(input.forAgent ? { approvedForAi: true, isHr: false } : {}), currentVersionId: { not: null } },
+    where: { ...accessFilter(user), ...(input.forAgent ? { approvedForAi: true, isHr: false } : NO_MARKETING_DRAFTS), currentVersionId: { not: null } },
     select: { id: true, title: true, currentVersionId: true, currentVersion: { select: { version: true, filename: true } } },
     take: 5000,
   });
@@ -313,7 +329,7 @@ export async function searchDocuments(db: PrismaClient, user: AuthUser, input: {
   let notice: string | null = useVectors ? null : "Keyword search only: vector search needs OPENAI_API_KEY.";
   if (useVectors) {
     try {
-      const [queryVector] = await (embedder ?? openAiEmbedder())([input.query]);
+      const [queryVector] = await (embedder ?? meteredEmbedder(db))([input.query]);
       const candidates = await db.$queryRaw<{ id: string; versionId: string; ordinal: number; page: number | null; text: string; embedding: number[] }[]>`
         SELECT "id", "versionId", "ordinal", "page", "text", "embedding" FROM "DocumentChunk"
         WHERE "versionId" = ANY(${versionIds}::uuid[]) AND cardinality("embedding") > 0 LIMIT ${MAX_VECTOR_CHUNKS}`;

@@ -3,6 +3,7 @@ import { audit } from "./audit";
 import { badRequest } from "./errors";
 import type { AuthUser } from "./rbac";
 import { databaseReady } from "./readiness";
+import { clearOldSecurityEvents } from "./security-watch";
 
 /**
  * Company-wide settings, kept as rows in CompanySetting.
@@ -100,6 +101,7 @@ export type RetentionResult = { notificationsDeleted: number; conversationsClear
  * Sekani runs keep their tokens and cost, so usage reports do not change; only the words are removed.
  */
 export async function applyRetention(db: PrismaClient, now = new Date()): Promise<RetentionResult> {
+  await clearOldSecurityEvents(db, now);
   const policy = await getRetentionPolicy(db);
   const cutoff = (days: number) => new Date(now.getTime() - days * DAY);
   const result: RetentionResult = { notificationsDeleted: 0, conversationsCleared: 0, workflowRunsDeleted: 0 };

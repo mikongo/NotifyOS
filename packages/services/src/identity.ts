@@ -9,6 +9,7 @@ import { AppError, badRequest, conflict, forbidden, notFound } from "./errors";
 import { notify } from "./notifications";
 import { removeAllDevices } from "./push-devices";
 import { clearRateLimit, hitRateLimit } from "./rate-limit";
+import { isBlocked, recordAttack } from "./security-watch";
 import { canAssignRole, isAdminRole, isSuperAdmin, type AuthUser } from "./rbac";
 import { isServiceAccount } from "./service-accounts";
 import { decryptSecret, encryptSecret } from "./secrets";
@@ -81,11 +82,15 @@ let dummyHash: Promise<string> | undefined;
 
 export async function authenticateCredentials(db: PrismaClient, input: { email: string; password: string; totp?: string; ip: string }) {
   const email = normaliseEmail(input.email);
+  if (await isBlocked(db, input.ip)) throw new LoginError("rate_limited");
   const buckets: [string, number][] = [[`login:pair:${email}:${input.ip}`, 10], [`login:email:${email}`, 50], [`login:ip:${input.ip}`, 200]];
   try {
     for (const [key, limit] of buckets) await hitRateLimit(db, key, limit, 15 * 60);
   } catch (error) {
-    if (error instanceof AppError && error.code === "rate_limited") throw new LoginError("rate_limited");
+    if (error instanceof AppError && error.code === "rate_limited") {
+      await recordAttack(db, "password-guessing", input.ip);
+      throw new LoginError("rate_limited");
+    }
     throw error;
   }
 
@@ -96,6 +101,7 @@ export async function authenticateCredentials(db: PrismaClient, input: { email: 
   const fail = async (code: "invalid" | "mfa_required" | "mfa_invalid") => {
     if (code !== "mfa_required") {
       await audit(db, { actorId: user?.id, action: "auth.login_failed", entity: "User", entityId: user?.id, meta: { email, reason: code, ip: input.ip } });
+      await recordAttack(db, "password-guessing", input.ip);
     }
     return new LoginError(code);
   };

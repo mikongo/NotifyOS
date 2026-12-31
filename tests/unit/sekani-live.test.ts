@@ -29,6 +29,15 @@ const read = (transcript: string) => [
 ];
 
 describe("reading aloud", () => {
+  it("reports what it cost, even when the sound cannot be used", async () => {
+    const usage = { input_token_details: { text_tokens: 1000 }, output_token_details: { audio_tokens: 1000 } };
+    const costs: string[] = [];
+    const { open } = service([{ type: "response.done", response: { status: "failed", usage } }]);
+    await expect(speakText("Hello there", open, undefined, (usd) => costs.push(usd))).rejects.toThrow("did not finish");
+    // 1000 x $0.60 and 1000 x $20 per million.
+    expect(costs).toEqual(["0.020600"]);
+  });
+
   it("returns playable sound, with the key only in the header", async () => {
     const { open, seen } = service(read("Good morning, sir. Two tasks are late."));
     const sound = Buffer.from(await speakText("Good morning, sir. 2 tasks are late.", open));

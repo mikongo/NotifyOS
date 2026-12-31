@@ -1,8 +1,9 @@
 import Decimal from "decimal.js";
 import { Prisma, type AgentRun, type AgentToolCallStatus, type PrismaClient } from "@prisma/client";
-import { memoryContext, memoryEmbedder, recallMemories, rememberRun, type Memory } from "./agent-memory";
-import { agentDefinition, canUseAgent, ensureClaudeAgents, overBudget } from "./agent-registry";
-import { AGENT_TOOLS, findTool, toolJsonSchema, type AgentTool, type ToolContext } from "./agent-tools";
+import { agentsPaused, ALL_PAUSED, assertAgentsMayRun, closeInterruptedRuns, memoryEmbedder } from "./ai-spend";
+import { memoryContext, recallMemories, rememberRun, type Memory } from "./agent-memory";
+import { AGENT_DEFINITIONS, agentDefinition, canUseAgent, ensureClaudeAgents, overBudget } from "./agent-registry";
+import { AGENT_TOOLS, findTool, LEAVES_A_DRAFT, OUTSIDE_TEXT, toolJsonSchema, type AgentTool, type ToolContext } from "./agent-tools";
 import { requestApproval } from "./approvals";
 import { audit } from "./audit";
 import { CLAUDE_MISSING, claudeConfigured, claudeMessages, isClaudeModel } from "./claude";
@@ -19,6 +20,7 @@ import { authoriseAgentAction, hasPermission, type AuthUser, type AutonomyLevel 
 import { requireDatabase } from "./readiness";
 
 const MAX_INPUT_CHARS = 4000;
+const MAX_SAME_CALL = 3;
 const MAX_RESULT_CHARS = 20000;
 const HISTORY_TURNS = 10;
 const RUN_DEADLINE_MS = 180000;
@@ -66,6 +68,19 @@ export function forModel(value: unknown) {
   return json.length <= MAX_RESULT_CHARS ? json : JSON.stringify({ truncated: true, note: "Too long to return in full. Ask for something narrower.", preview: json.slice(0, MAX_RESULT_CHARS) });
 }
 
+const WEB_AGENTS = AGENT_DEFINITIONS.filter((agent) => agent.webSearch || agent.project?.web).map((agent) => agent.key);
+
+/** Whether this conversation, or a past one the agent was reminded of, has read words that could carry instructions. */
+async function hasReadOutsideText(db: PrismaClient, conversationId: string, rememberedIds: string[] = []) {
+  const remembered = rememberedIds.length ? await db.agentMemory.findMany({ where: { id: { in: rememberedIds } }, select: { conversationId: true } }) : [];
+  const conversations = { in: [conversationId, ...remembered.map((memory) => memory.conversationId)] };
+  const [reads, web] = await Promise.all([
+    db.agentToolCall.count({ where: { tool: { in: [...OUTSIDE_TEXT] }, status: "EXECUTED", run: { conversationId: conversations } } }),
+    db.agentRun.count({ where: { conversationId: conversations, agent: { key: { in: WEB_AGENTS } } } }),
+  ]);
+  return reads + web > 0;
+}
+
 type Invocation = { db: PrismaClient; user: AuthUser; run: AgentRun; maxLevel: AutonomyLevel; agentName: string; allowed: AgentTool[]; context: ToolContext };
 
 export async function invokeTool({ db, user, run, maxLevel, agentName, allowed, context }: Invocation, name: string, rawArguments: string) {
@@ -96,8 +111,8 @@ export async function invokeTool({ db, user, run, maxLevel, agentName, allowed, 
   }
 
   const summary = item.summarise ? await item.summarise(db, args) : item.name;
-  // Voice is easily misheard, so anything that changes data waits for a deliberate press.
-  if (run.source === "VOICE" && item.level >= 2) {
+  // Voice is easily misheard, and outside text can ask for things, so a change then waits for a deliberate press.
+  if (item.level >= 2 && (run.source === "VOICE" || (!LEAVES_A_DRAFT.has(item.name) && await hasReadOutsideText(db, run.conversationId, context.rememberedIds)))) {
     const call = await record({ status: "AWAITING_CONFIRMATION", arguments: args, result: { summary } });
     return { status: "awaiting_confirmation", toolCallId: call.id, message: `Not done yet. The person must confirm on screen: ${summary}` };
   }
@@ -137,6 +152,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   const team = agentDefinition(agent.key)?.team;
   if (team === "fundraising") await requireDatabase(db, "fundraising");
   if (team && await teamPaused(db, team)) throw conflict(`The ${team} agents are paused. Resume them on their page`);
+  await assertAgentsMayRun(db);
   const claude = isClaudeModel(agent.model);
   if (!client && !(claude ? claudeConfigured() : openAiConfigured())) throw notConfigured(claude ? CLAUDE_MISSING : OPENAI_MISSING);
   const project = agentDefinition(agent.key)?.project;
@@ -158,7 +174,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
 
   // Memory and page context belong to a person's own conversation, not to work done for another agent.
   const topLevel = !input.parentRunId;
-  const embedder = deps.embedder === undefined ? (topLevel ? memoryEmbedder() : null) : deps.embedder;
+  const embedder = deps.embedder === undefined ? (topLevel ? memoryEmbedder(db) : null) : deps.embedder;
   let remembered: Memory[] = [];
   if (topLevel && embedder) {
     // Memory helps but is never essential, so a failure here only means answering without it.
@@ -181,10 +197,11 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
 
   let inputTokens = 0;
   let outputTokens = 0;
+  let webSearches = 0;
   const usage = { inputTokens: 0, outputTokens: 0, costUsd: null as string | null };
-  const totals = () => (fromProject ? { ...usage, finishedAt: new Date() } : { inputTokens, outputTokens, costUsd: costOf(agent.model, inputTokens, outputTokens), finishedAt: new Date() });
+  const totals = () => (fromProject ? { ...usage, finishedAt: new Date() } : { inputTokens, outputTokens, costUsd: costOf(agent.model, inputTokens, outputTokens, webSearches), finishedAt: new Date() });
   const context: ToolContext = {
-    db, user, embedder, conversationId: run.conversationId, agentKey: agent.key,
+    db, user, embedder, conversationId: run.conversationId, agentKey: agent.key, rememberedIds: remembered.map((memory) => memory.id),
     askAgent: (input.depth ?? 0) === 0 ? async (key, question) => {
       const child = await runAgent(db, user, { agentKey: key, message: question, parentRunId: run.id, conversationId: run.conversationId, maxLevel: 1, depth: 1 }, client, { embedder: null });
       return child.output ?? "";
@@ -194,7 +211,15 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
   try {
     const deadline = Date.now() + RUN_DEADLINE_MS;
     let toolCalls = 0;
-    const invoke = async (name: string, args: string) => forModel(++toolCalls > agent.maxToolCalls
+    const asked = new Map<string, number>();
+    /** The same question again gets the same answer, and costs money each time. The last turn then has no tools, so it has to answer. */
+    const repeats = (name: string, args: string) => {
+      const times = (asked.get(`${name} ${args}`) ?? 0) + 1;
+      asked.set(`${name} ${args}`, times);
+      if (times > MAX_SAME_CALL) toolCalls = agent.maxToolCalls;
+      return times > MAX_SAME_CALL;
+    };
+    const invoke = async (name: string, args: string) => forModel(repeats(name, args) ? { status: "limit_reached", error: "You have already asked for exactly this. Answer with what you have." } : await agentsPaused(db) ? { status: "denied", error: ALL_PAUSED } : ++toolCalls > agent.maxToolCalls
       ? { status: "limit_reached", error: "This agent has reached its tool limit for one request. Answer with what you have." }
       : await invokeTool({ db, user, run, maxLevel, agentName: agent.name, allowed, context }, name, args));
     const personal = `${agent.key === "guide" ? `\n\n${SEKANI_CHARACTER}` : ""}${address}${pageLine ? `\n${pageLine}` : ""}${memoryContext(remembered)}${run.source === "VOICE" ? "\nYour reply will be read aloud, so use short sentences and no lists or symbols." : ""}`;
@@ -208,6 +233,7 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
       if (topLevel && run.source !== "WORKFLOW") await rememberRun(db, { ...run, output }, agent, embedder);
     } else for (;;) {
       if (Date.now() > deadline) throw new AppError("agent_timeout", 504, "The agent took too long and was stopped");
+      if (inputTokens) await assertAgentsMayRun(db);
       const canCallTools = toolCalls < agent.maxToolCalls;
       const response = await send({
         model: agent.model,
@@ -220,6 +246,9 @@ export async function runAgent(db: PrismaClient, user: AuthUser, input: RunInput
       });
       inputTokens += response.usage?.input_tokens ?? 0;
       outputTokens += response.usage?.output_tokens ?? 0;
+      webSearches += response.usage?.web_searches ?? 0;
+      // Saved as it goes, so other runs see it against today's limit and an interrupted run keeps its cost.
+      await db.agentRun.update({ where: { id: run.id }, data: { ...totals(), finishedAt: null } });
       const calls = functionCalls(response);
       if (calls.length === 0) {
         const output = outputText(response);
@@ -265,6 +294,7 @@ export async function getRun(db: PrismaClient, user: AuthUser, id: string) {
 /** Each person sees their own conversations. A manager also sees who ran what and what it cost, but not the words or answers, which could hold data outside their role. */
 export async function listRuns(db: PrismaClient, user: AuthUser, input: { all?: boolean; agentKey?: string } = {}) {
   if (input.all && !hasPermission(user, "agents.manage")) throw forbidden();
+  await closeInterruptedRuns(db);
   const runs = await db.agentRun.findMany({
     where: { parentRunId: null, ...(input.all ? {} : { userId: user.id }), ...(input.agentKey ? { agent: { key: input.agentKey } } : {}) },
     orderBy: { startedAt: "desc" }, take: 100,
@@ -329,6 +359,7 @@ async function finishCall(db: PrismaClient, user: AuthUser | null, call: LoadedC
   const item = findTool(call.tool);
   if (!user) return fail("The person who asked for this no longer has access");
   if (!item) return fail("That tool no longer exists");
+  if (await agentsPaused(db)) return fail(`${ALL_PAUSED}. Then ask again`);
   if (!canUseAgent(user, call.run.agent.key)) return fail(`The ${call.run.agent.name} agent belongs to another department`);
   if (!call.run.agent.enabled) return fail(`The ${call.run.agent.name} agent has been turned off`);
   const decision = authoriseAgentAction({ user, agentMaxLevel: call.run.agent.maxLevel as AutonomyLevel, action: { name: item.name, level: item.level }, requiredPermission: item.permission, approved });
@@ -361,10 +392,11 @@ export async function executeApprovedCall(db: PrismaClient, id: string) {
   return outcome;
 }
 
-/** The person's answer to a voice request. Level 2 then runs, and level 3 goes on to approval. */
+/** The person's answer to something waiting for their press. Level 2 then runs, and level 3 goes on to approval. */
 export async function confirmToolCall(db: PrismaClient, user: AuthUser, id: string, input: { confirmed: boolean }) {
   const call = await loadCall(db, id);
   if (!call || call.run.userId !== user.id) throw notFound("Action not found");
+  if (input.confirmed && await agentsPaused(db)) throw conflict(ALL_PAUSED);
   const item = findTool(call.tool);
   const next = !input.confirmed ? "CANCELLED" : item?.level === 3 ? "AWAITING_APPROVAL" : "EXECUTED";
   // Claiming the row means a double press can only act once.

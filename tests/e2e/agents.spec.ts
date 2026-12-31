@@ -274,9 +274,15 @@ test("the Deployments agent reads a failed build, and a redeploy waits for someo
   await expect(chat.getByTestId("turn-agent")).not.toContainText("sk-proj-");
 
   await ask(page, "deployments", "Redeploy the failed build");
-  await expect(chat.getByTestId("tool-call").filter({ hasText: "redeploy" })).toHaveAttribute("data-status", "AWAITING_APPROVAL");
+  const call = chat.getByTestId("tool-call").filter({ hasText: "redeploy" });
+  const asked = { action: "agent.action", summary: { contains: "Redeploy production from main@abcdef1" } };
+  // It has read a build log, which is outside text, so the person asking confirms before anyone is asked to approve.
+  await expect(call).toHaveAttribute("data-status", "AWAITING_CONFIRMATION");
+  expect(await prisma.approvalRequest.count({ where: asked })).toBe(0);
+  await call.getByRole("button", { name: "Confirm" }).click();
+  await expect(call).toHaveAttribute("data-status", "AWAITING_APPROVAL");
   expect(await redeploys()).toBe(before);
-  const approval = await prisma.approvalRequest.findFirstOrThrow({ where: { action: "agent.action", summary: { contains: "Redeploy production from main@abcdef1" } } });
+  const approval = await prisma.approvalRequest.findFirstOrThrow({ where: asked });
   expect((await page.request.post(`/api/v1/approvals/${approval.id}/decide`, { headers: ORIGIN, data: { approved: true } })).status()).toBe(403);
 
   const member = await asUser(browser, SALES);
@@ -471,4 +477,40 @@ test("the supervisor's globe drifts, and stays still for people who prefer less 
   const still = await picture();
   await page.waitForTimeout(500);
   expect(await picture()).toBe(still);
+});
+
+test("an admin pauses every agent and changes the daily limit, and a team lead cannot", async ({ page, browser }) => {
+  await login(page, ADMIN);
+  await page.goto("/ai/agents");
+  const controls = page.getByTestId("agent-controls");
+  await expect(controls.getByTestId("agent-spend")).toContainText("of USD 1.00 spent on AI today");
+  const sales = await asUser(browser, SALES);
+  try {
+    page.on("dialog", (dialog) => void dialog.accept());
+    await controls.getByRole("button", { name: "Pause all agents" }).click();
+    await expect(controls).toContainText("Paused");
+    const refused = await sales.page.request.post("/api/v1/agents/crm/runs", { headers: ORIGIN, data: { message: "Hello" } });
+    expect(refused.status()).toBe(409);
+    expect(await refused.text()).toContain("All agents are paused");
+    expect((await sales.page.request.put("/api/v1/agents/controls", { headers: ORIGIN, data: { paused: false } })).status()).toBe(403);
+    await controls.getByRole("button", { name: "Resume all agents" }).click();
+    await expect(controls.getByRole("button", { name: "Pause all agents" })).toBeVisible();
+    expect((await sales.page.request.post("/api/v1/agents/crm/runs", { headers: ORIGIN, data: { message: "Hello" } })).status()).toBe(201);
+    await controls.getByRole("button", { name: "Change daily limit" }).click();
+    await page.getByLabel("Limit, USD").fill("12.50");
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await expect(controls.getByTestId("agent-spend")).toContainText("of USD 12.50");
+  } finally {
+    await prisma.companySetting.deleteMany({ where: { key: { in: ["agents.paused.all", "agents.daily_cap_usd"] } } });
+    await sales.close();
+  }
+});
+
+test("an address used only to look for weak spots leads nowhere, and an admin sees the watch", async ({ page }) => {
+  for (const probe of ["/.env", "/wp-login.php", "/.git/config"]) expect((await page.request.get(probe)).status()).toBe(404);
+  await login(page, ADMIN);
+  await page.goto("/admin/audit");
+  await expect(page.getByTestId("security-watch")).toContainText("Security");
+  expect(await prisma.securityEvent.count({ where: { kind: "scanning" } })).toBeGreaterThan(0);
+  await prisma.securityEvent.deleteMany();
 });

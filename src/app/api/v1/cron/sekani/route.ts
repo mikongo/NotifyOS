@@ -8,7 +8,7 @@ import { pushAfterResponse } from "@/lib/server/push";
 export const maxDuration = 300;
 
 /** Called three times a day by the scheduler in vercel.json. It runs whichever check is due, once. */
-export const GET = publicRoute({ bucket: "cron-sekani", rateLimit: { limit: 20, windowSeconds: 900 } }, async ({ req }) => {
+export const GET = publicRoute({ bucket: "cron-sekani", watch: "bad-key", rateLimit: { limit: 20, windowSeconds: 900 } }, async ({ req }) => {
   requireCronSecret(req);
   // Also catches anything an interrupted request left unsent.
   pushAfterResponse();

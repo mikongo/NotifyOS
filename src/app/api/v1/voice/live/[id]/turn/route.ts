@@ -12,4 +12,4 @@ const body = z.object({
   ended: z.boolean().optional(),
 }).strict();
 
-export const POST = secured({ permission: "agents.use", body, status: 204, rateLimit: { limit: 120, windowSeconds: 60, name: "voice.turn" } }, ({ user, body, params }) => saveLiveTurn(db, user, S.id.parse(params.id), body));
+export const POST = secured({ permission: "agents.use", body, rateLimit: { limit: 120, windowSeconds: 60, name: "voice.turn" } }, async ({ user, body, params }) => ({ stop: await saveLiveTurn(db, user, S.id.parse(params.id), body) }));

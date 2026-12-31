@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import Decimal from "decimal.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { memoryEmbedder, rememberRun } from "./agent-memory";
+import { rememberRun } from "./agent-memory";
 import { asFunctionTool, forModel, getRun, GROUND_RULES, invokeTool, runAgent, todayLine, toolsFor } from "./agent-runner";
+import { assertAgentsMayRun, memoryEmbedder, reasonToStop } from "./ai-spend";
 import type { Embedder } from "./embeddings";
 import { conflict, forbidden, notConfigured, notFound } from "./errors";
 import { pageContextLine } from "./feature-guide";
@@ -41,6 +42,7 @@ async function sekani(db: PrismaClient) {
 export async function startLive(db: PrismaClient, user: AuthUser, input: { sdp: string; page?: string; conversationId?: string }, fetcher: typeof fetch = fetch) {
   if (!hasPermission(user, "agents.use")) throw forbidden();
   if (!openAiConfigured()) throw notConfigured(OPENAI_MISSING);
+  await assertAgentsMayRun(db);
   const agent = await sekani(db);
   const now = new Date();
   const [spent, profile, addressAs, checkIn, earlier] = await Promise.all([
@@ -78,10 +80,11 @@ export async function liveTool(db: PrismaClient, user: AuthUser, runId: string, 
   if (!hasPermission(user, "agents.use")) throw forbidden();
   const run = await db.agentRun.findFirst({ where: ownRun(user, runId), include: { _count: { select: { toolCalls: true } } } });
   if (!run) throw notFound("That conversation has ended");
+  await assertAgentsMayRun(db);
   const agent = await sekani(db);
   const before = new Set((await getRun(db, user, runId)).toolCalls.map((call) => call.id));
   const maxLevel = agent.maxLevel as AutonomyLevel;
-  const embedder = memoryEmbedder();
+  const embedder = memoryEmbedder(db);
   const result = run._count.toolCalls >= MAX_TOOL_CALLS
     ? { status: "limit_reached", error: "This conversation has used all its look-ups. Answer with what you have." }
     : await invokeTool({
@@ -94,8 +97,8 @@ export async function liveTool(db: PrismaClient, user: AuthUser, runId: string, 
   return { output: forModel(result), toolCalls: (await getRun(db, user, runId)).toolCalls.filter((call) => !before.has(call.id)) };
 }
 
-/** Adds what was said. The words and token counts come from the person's own browser, so they only ever touch their own run. */
-export async function saveLiveTurn(db: PrismaClient, user: AuthUser, runId: string, turn: { you?: string; sekani?: string; usage?: LiveUsage; ended?: boolean }, embedder: Embedder | null = memoryEmbedder()) {
+/** Adds what was said, and returns why the conversation must stop now, if it must. The words and token counts come from the person's own browser, so they only ever touch their own run. */
+export async function saveLiveTurn(db: PrismaClient, user: AuthUser, runId: string, turn: { you?: string; sekani?: string; usage?: LiveUsage; ended?: boolean }, embedder: Embedder | null = memoryEmbedder(db)): Promise<string | null> {
   if (!hasPermission(user, "agents.use")) throw forbidden();
   const lines = [turn.you && `They said: ${turn.you}`, turn.sekani && `You said: ${turn.sekani}`].filter(Boolean).join("\n");
   const usage = turn.usage;
@@ -112,7 +115,8 @@ export async function saveLiveTurn(db: PrismaClient, user: AuthUser, runId: stri
       "costUsd" = coalesce("costUsd", 0) + ${cost}::numeric, "finishedAt" = now() AT TIME ZONE 'UTC'
     WHERE "id" = ${runId}::uuid AND "userId" = ${user.id}::uuid AND "source" = 'VOICE' AND "model" = ${LIVE_MODEL} AND "startedAt" >= ${new Date(Date.now() - SESSION_MS)}::timestamptz AT TIME ZONE 'UTC'`);
   if (saved !== 1) throw notFound("That conversation has ended");
-  if (!turn.ended) return;
+  if (!turn.ended) return reasonToStop(db);
   const run = await db.agentRun.findUniqueOrThrow({ where: { id: runId } });
   if (run.input !== LIVE_OPENING) await rememberRun(db, run, { key: AGENT, name: "Guide" }, embedder);
+  return null;
 }

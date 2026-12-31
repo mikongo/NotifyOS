@@ -4,10 +4,12 @@ import Google from "next-auth/providers/google";
 import { z } from "zod";
 import { endSession, startSession } from "@services/activity";
 import { removeSessionDevices } from "@services/push-devices";
+import { countingNotifications } from "@services/notifications";
 import { authenticateCredentials, authorizeGoogleSignIn, LoginError } from "@services/identity";
 import { AppError } from "@services/errors";
 import { configValue, refreshConfig } from "@services/integration-config";
 import { db } from "@/lib/server/db";
+import { pushAfterResponse } from "@/lib/server/push";
 
 declare module "next-auth" {
   interface User { sessionVersion?: number }
@@ -51,7 +53,10 @@ export const { handlers, auth, signOut } = NextAuth(async () => {
           if (!parsed.success) throw new LoginFailed("invalid");
           const ip = request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "unknown";
           try {
-            return await authenticateCredentials(db, { ...parsed.data, ip });
+            const notified = { created: 0 };
+            // An attack noticed here reaches phones at once, not at the next request.
+            pushAfterResponse(() => notified.created > 0);
+            return await countingNotifications(notified, () => authenticateCredentials(db, { ...parsed.data, ip }));
           } catch (error) {
             if (error instanceof LoginError) throw new LoginFailed(error.code);
             if (error instanceof AppError && error.code === "not_configured") {

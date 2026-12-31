@@ -15,6 +15,7 @@ const NEEDS = {
   fundraising: ["FundingOpportunity.amountSought", "FundingOpportunity.reviewOn", "FundingDraft.documentIds"],
   push: ["PushDevice.serverKey", "PushDelivery.claimedAt"],
   email: ["InboxEmail.sortAttempts", "EmailDraft.version"],
+  safety: ["AiSpend.costUsd", "SecurityEvent.count", "BlockedAddress.until"],
 } as const;
 export type Feature = keyof typeof NEEDS;
 
