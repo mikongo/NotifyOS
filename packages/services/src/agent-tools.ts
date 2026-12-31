@@ -1,12 +1,13 @@
 import type { PrismaClient } from "@prisma/client";
 import { z, type ZodType } from "zod";
+import { meteredEmbedder } from "./ai-spend";
 import { recallMemories } from "./agent-memory";
 import { listActivities, createActivity, createLead, listContacts, listLeads, listOrganisations } from "./crm";
 import { executiveDashboard } from "./dashboard";
 import { saveAgentReply } from "./email-drafts";
 import { applicationEmails, getInboxEmail, listInbox } from "./email-inbox";
 import { searchDocuments } from "./documents";
-import { embeddingsConfigured, openAiEmbedder, type Embedder } from "./embeddings";
+import { embeddingsConfigured, type Embedder } from "./embeddings";
 import { explainFeatures } from "./feature-guide";
 import { badRequest } from "./errors";
 import { listTaxRates, createInvoice, listAccounts, listInvoices, recordPayment } from "./finance";
@@ -38,6 +39,8 @@ export type ToolContext = {
   conversationId?: string;
   /** Which agent is working, recorded on what the marketing team saves. */
   agentKey?: string;
+  /** Earlier conversations whose notes were put in front of the agent. */
+  rememberedIds?: string[];
   /** Reads a finished file from the hosted workspace. Only agents running from the Marketing project have one. */
   workspaceFile?: (filename: string) => Promise<Uint8Array>;
 };
@@ -53,6 +56,19 @@ export type AgentTool = {
   summarise?: (db: PrismaClient, args: never) => Promise<string>;
   run: (context: ToolContext, args: never) => Promise<unknown>;
 };
+
+/**
+ * Reads that can return words from outside the company, or from a file anyone may have written. Once a conversation has
+ * used one, whatever the agent then wants to change waits for the person to press Confirm, because the text could have
+ * asked for it. Agents that search the web count as having read outside text from the start.
+ */
+export const OUTSIDE_TEXT = new Set(["search_documents", "list_emails", "read_email", "application_emails", "list_leads", "list_open_activities", "recall_conversations", "funding_list", "funding_get", "deployment_details", "deployment_build_log"]);
+
+/** These only leave a draft, or a question, for a person to look at, so they need no press. Anything not named here does. */
+export const LEAVES_A_DRAFT = new Set([
+  "save_email_reply", "save_marketing_document", "save_design_image", "save_post_draft", "send_post_for_approval", "save_funding_opportunity", "save_funding_analysis",
+  "save_winning_formula", "save_funding_draft", "flag_funding_blocker", "save_funding_review", "request_funding_approval",
+]);
 
 function tool<T extends ZodType>(definition: Omit<AgentTool, "schema" | "run" | "summarise"> & {
   schema: T;
@@ -108,7 +124,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   tool({ name: "list_partners", description: "Partners and their next follow-up.", level: 1, permission: "partnerships.read", schema: none, run: ({ db }) => listPartners(db) }),
   tool({ name: "search_documents", description: "Search documents approved for AI. Cite the title and page of whatever you use.", level: 1, permission: "documents.read",
     schema: z.object({ query: text(300) }).strict(),
-    run: ({ db, user }, args) => searchDocuments(db, user, { query: args.query, limit: 5, forAgent: true }, embeddingsConfigured() ? openAiEmbedder() : undefined) }),
+    run: ({ db, user }, args) => searchDocuments(db, user, { query: args.query, limit: 5, forAgent: true }, embeddingsConfigured() ? meteredEmbedder(db) : undefined) }),
   tool({ name: "list_deployments", description: "Recent Vercel deployments of this app, newest first, with state (READY, ERROR, BUILDING, CANCELED), branch and commit. Use state ERROR to find failures.", level: 1, permission: "deployments.read",
     schema: z.object({ state: z.enum(["ERROR", "READY", "BUILDING", "CANCELED"]).optional(), target: z.enum(["production", "preview"]).optional(), limit: z.number().int().min(1).max(20).optional() }).strict(),
     run: (_context, args) => listDeployments(args) }),
@@ -179,11 +195,11 @@ export const AGENT_TOOLS: AgentTool[] = [
     schema: z.object({ campaignId: uuid }).strict(), run: async ({ db }, args) => listCampaignDesigns(db, await actingAgentsUser(db), args.campaignId) }),
   tool({ name: "save_marketing_document", description: "Save research, a plan, a design brief or a report as a text document.", level: 2, permission: "marketing.write",
     schema: z.object({ campaignId: uuid, kind: z.enum(["research", "plan", "design", "report"]), title: text(200), filename: z.string().trim().regex(/\.(md|txt|csv)$/i, "End the name in .md, .txt or .csv").max(200), text: text(20000) }).strict(),
-    summarise: async (_db, args) => `Save "${args.title}" in Documents.`,
+    summarise: async (_db, args) => `Save "${args.title}" with the marketing team's files.`,
     run: async ({ db, agentKey }, args) => saveAgentDocument(db, await actingAgentsUser(db), { ...args, agent: agentKey! }) }),
-  tool({ name: "save_design_image", description: "Save a finished PNG, JPG, WebP or PDF from /mnt/session/outputs/ to Documents, so people can see it and it can be attached to a post by its document id. Use a new file name for each version. At most 4 MB.", level: 2, permission: "marketing.write",
+  tool({ name: "save_design_image", description: "Save a finished PNG, JPG, WebP or PDF from /mnt/session/outputs/ with the marketing team's files, so people can see it and it can be attached to a post by its document id. Use a new file name for each version. At most 4 MB.", level: 2, permission: "marketing.write",
     schema: z.object({ campaignId: uuid, title: text(200), filename: z.string().trim().regex(/^[\w.-]+\.(png|jpe?g|webp|pdf)$/i, "Give only the file name, ending in .png, .jpg, .webp or .pdf").max(200) }).strict(),
-    summarise: async (_db, args) => `Save the design "${args.title}" in Documents.`,
+    summarise: async (_db, args) => `Save the design "${args.title}" with the marketing team's files.`,
     run: async ({ db, agentKey, workspaceFile }, args) => {
       if (!workspaceFile) throw badRequest("Images can be saved only when the agent runs from the Marketing project");
       return saveAgentDocument(db, await actingAgentsUser(db), { agent: agentKey!, campaignId: args.campaignId, kind: "design", title: args.title, filename: args.filename, bytes: await workspaceFile(args.filename) });

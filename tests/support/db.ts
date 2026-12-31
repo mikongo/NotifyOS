@@ -13,7 +13,12 @@ export function assertTestDatabase() {
 export async function resetDatabase(prisma: PrismaClient) {
   assertTestDatabase();
   const tables = await prisma.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} CASCADE`);
+  // The audit log refuses to be emptied, so its guard is lifted here only. An older database has no guard yet.
+  await prisma.$executeRawUnsafe(`DO $$ DECLARE guarded boolean := EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'AuditLog_protect_all'); BEGIN
+    IF guarded THEN ALTER TABLE "AuditLog" DISABLE TRIGGER "AuditLog_protect_all"; END IF;
+    TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} CASCADE;
+    IF guarded THEN ALTER TABLE "AuditLog" ENABLE TRIGGER "AuditLog_protect_all"; END IF;
+  END $$`);
   await seedReferenceData(prisma);
   const ids: Record<string, string> = {};
   for (const key of ["*", ...PERMISSIONS]) ids[key] = (await prisma.permission.create({ data: { key } })).id;

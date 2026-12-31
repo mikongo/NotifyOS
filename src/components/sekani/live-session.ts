@@ -1,5 +1,8 @@
 import type { ToolCall } from "@/components/agents/types";
+import { liveUsage, type RealtimeUsage } from "@services/live-usage";
 import { api } from "@/lib/client/api";
+
+export { liveUsage };
 
 /** What the live voice tells the screen. A turn is sent again under the same key as its words arrive. */
 export type LiveHandlers = {
@@ -8,6 +11,8 @@ export type LiveHandlers = {
   onTools: (key: string, calls: ToolCall[]) => void;
   /** The connection ended without being asked to. */
   onLost: () => void;
+  /** The server ended it: agents are paused, or today's spending limit is reached. */
+  onStopped: (reason: string) => void;
 };
 export type LiveSession = {
   conversationId: string;
@@ -23,25 +28,10 @@ export type LiveSession = {
   end: () => void;
 };
 
-type Details = { text_tokens?: number; audio_tokens?: number };
-type Usage = { input_token_details?: Details & { cached_tokens_details?: Details }; output_token_details?: Details };
 type OutputItem = { type: string; name?: string; call_id?: string; arguments?: string };
-type ServerEvent = { type: string; item_id?: string; response_id?: string; transcript?: string; delta?: string; response?: { id?: string; status?: string; output?: OutputItem[]; usage?: Usage } };
+type ServerEvent = { type: string; item_id?: string; response_id?: string; transcript?: string; delta?: string; response?: { id?: string; status?: string; output?: OutputItem[]; usage?: RealtimeUsage } };
 
 const CONNECT_MS = 12_000;
-const number = (value: number | undefined) => Math.max(0, Math.round(value ?? 0));
-
-/** Cached tokens are counted inside the others, and cost far less, so they are taken out. */
-export function liveUsage(usage: Usage | undefined) {
-  const input = usage?.input_token_details;
-  const cached = input?.cached_tokens_details;
-  return {
-    textIn: Math.max(0, number(input?.text_tokens) - number(cached?.text_tokens)), audioIn: Math.max(0, number(input?.audio_tokens) - number(cached?.audio_tokens)),
-    cachedTextIn: number(cached?.text_tokens), cachedAudioIn: number(cached?.audio_tokens),
-    textOut: number(usage?.output_token_details?.text_tokens), audioOut: number(usage?.output_token_details?.audio_tokens),
-  };
-}
-
 /** Opens a spoken conversation. The caller keeps and releases the microphone. */
 export async function connectLive({ microphone, page, conversationId, greet, muted, handlers }: { microphone: MediaStream; page?: string; conversationId?: string; /** Answers first, for someone who said its name. */ greet: boolean; muted: boolean; handlers: LiveHandlers }): Promise<LiveSession> {
   const peer = new RTCPeerConnection();
@@ -81,7 +71,11 @@ export async function connectLive({ microphone, page, conversationId, greet, mut
     const sekani = pending.sekani.splice(0).join(" ").slice(0, 8000);
     if (!runId || (!you && !sekani && !usage && !ended)) return;
     const body = JSON.stringify({ ...(you && { you }), ...(sekani && { sekani }), ...(usage && { usage }), ...(ended && { ended }) });
-    const post = () => fetch(`/api/v1/voice/live/${runId}/turn`, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: ended }).catch(() => undefined);
+    const post = () => fetch(`/api/v1/voice/live/${runId}/turn`, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: ended })
+      .then(async (response) => {
+        const reason = ended || !response.ok ? null : (await response.json() as { data?: { stop?: string | null } }).data?.stop;
+        if (reason && !over) { end(); handlers.onStopped(reason); }
+      }).catch(() => undefined);
     // The page may be closing, so the last one cannot wait its turn.
     saving = ended ? post() : saving.then(post);
   }

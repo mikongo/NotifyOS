@@ -14,7 +14,7 @@ async function serve({ req }: { req: NextRequest }) {
   return createMcpHandler(() => marketingMcpServer(db, user), { responseMode: "json", maxRequestBodySize: 4_500_000 }).fetch(req);
 }
 
-const options = { bucket: "mcp", rateLimit: { limit: 120, windowSeconds: 60 } };
+const options = { bucket: "mcp", watch: "bad-key" as const, rateLimit: { limit: 120, windowSeconds: 60 } };
 export const GET = publicRoute(options, serve);
 export const POST = publicRoute(options, serve);
 export const DELETE = publicRoute(options, serve);

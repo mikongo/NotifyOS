@@ -409,7 +409,7 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
-| GET | `/documents` | `documents.read` | Documents the caller may open |
+| GET | `/documents` | `documents.read` | Documents the caller may open, without the marketing agents' drafts |
 | POST | `/documents` | `documents.read` | Upload a document, at most 10 MB. Contents must match the file type |
 | DELETE | `/documents/{id}` | `documents.read` | Archive a document |
 | GET | `/documents/{id}` | `documents.read` | Document details and versions |
@@ -425,10 +425,12 @@ Generated from the route files. Paths are relative to `/api/v1`. Access shows th
 | Method | Path | Access | What it does |
 |---|---|---|---|
 | GET | `/agents` | `agents.use` | The agents, each with only the tools the caller could trigger |
+| GET | `/agents/controls` | `agents.manage` | Whether every agent is paused, and today's AI spending against the daily limit |
+| PUT | `/agents/controls` | `agents.manage` | Pause or resume every agent, or change the daily limit. Audited |
 | PATCH | `/agents/{key}` | `agents.manage` | Change an agent's instructions, model, level, limits or status. Audited. Its tools are fixed in code |
 | POST | `/agents/{key}/runs` | `agents.use` | Ask an agent. Fails with 503 if OPENAI_API_KEY is not set |
 | GET | `/agents/runs` | `agents.use` | Run history. Your own by default. all=true needs agents.manage, and leaves out the words of other people's runs |
-| POST | `/agents/tool-calls/{id}/confirm` | `agents.use` | Confirm or cancel an action requested by voice. Only the person whose run it is |
+| POST | `/agents/tool-calls/{id}/confirm` | `agents.use` | Confirm or cancel an action that waits for a press. Only the person whose run it is |
 | POST | `/voice/speak` | `agents.use` | Text to speech. Returns audio/mpeg |
 | POST | `/voice/transcribe` | `agents.use` | Speech to text. The audio is passed to OpenAI and not stored |
 

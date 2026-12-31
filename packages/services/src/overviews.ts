@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import Decimal from "decimal.js";
-import { documentAccessFilter } from "./documents";
+import { documentAccessFilter, NO_MARKETING_DRAFTS } from "./documents";
 import { forbidden } from "./errors";
 import { calendarItems, listTasks } from "./projects";
 import { hasPermission, type AuthUser } from "./rbac";
@@ -281,7 +281,7 @@ export async function partnershipsOverview(db: PrismaClient, user: AuthUser, now
 
 export async function documentsOverview(db: PrismaClient, user: AuthUser, now = new Date()) {
   allow(user, "documents.read");
-  const where: Prisma.DocumentWhereInput = { AND: [documentAccessFilter(user), { archivedAt: null }] };
+  const where: Prisma.DocumentWhereInput = { AND: [documentAccessFilter(user), { archivedAt: null }, NO_MARKETING_DRAFTS] };
   const documents = await db.document.findMany({
     where, orderBy: { updatedAt: "desc" },
     select: { id: true, title: true, category: true, ownerId: true, createdAt: true, updatedAt: true, currentVersion: { select: { version: true, parseStatus: true } } },

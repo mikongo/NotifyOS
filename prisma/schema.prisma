@@ -1031,6 +1031,40 @@ model AgentRun {
   @@index([conversationId, startedAt])
 }
 
+/// What AI use costs outside agent runs, such as reading aloud. Counted with the runs against the daily limit.
+model AiSpend {
+  id        String   @id @default(uuid()) @db.Uuid
+  kind      String
+  model     String
+  costUsd   Decimal  @db.Decimal(14, 8)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Attacks noticed, counted by kind, address and hour. See security-watch.ts.
+model SecurityEvent {
+  key       String    @id
+  kind      String
+  ip        String
+  count     Int
+  firstAt   DateTime
+  lastAt    DateTime
+  alertedAt DateTime?
+
+  @@index([lastAt])
+  @@index([alertedAt])
+}
+
+model BlockedAddress {
+  ip        String   @id
+  kind      String
+  until     DateTime
+  createdAt DateTime @default(now())
+
+  @@index([until])
+}
+
 model AgentToolCall {
   id         String              @id @default(uuid()) @db.Uuid
   runId      String              @db.Uuid

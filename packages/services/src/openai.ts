@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 import { AppError, notConfigured } from "./errors";
 import { configValue } from "./integration-config";
+import { liveUsage, type RealtimeUsage } from "./live-usage";
 
 /**
  * The only module that talks to OpenAI for agents and voice. With no key it raises, so a reply is never simulated.
@@ -48,7 +49,7 @@ export type ResponseItem = Record<string, unknown>;
 export type FunctionTool = { type: "function"; name: string; description: string; parameters: unknown; strict: false };
 export type ModelRequest = { model: string; instructions: string; input: ResponseItem[]; tools: FunctionTool[]; /** Only Claude agents set this. */ webSearch?: boolean; /** Left out for a model that may not accept it. */ reasoning?: { effort: "low" | "medium" } };
 export type FunctionCall = { type: "function_call"; call_id: string; name: string; arguments: string };
-export type ModelResponse = { output: ResponseItem[]; usage?: { input_tokens?: number; output_tokens?: number } };
+export type ModelResponse = { output: ResponseItem[]; usage?: { input_tokens?: number; output_tokens?: number; /** Billed one by one, on top of tokens. */ web_searches?: number } };
 export type ResponsesClient = (request: ModelRequest) => Promise<ModelResponse>;
 
 /** store: false keeps conversations off OpenAI's side, so the encrypted reasoning has to be passed back on each turn. */
@@ -103,7 +104,7 @@ export function audioExtension(type: string) {
 }
 
 /** Audio goes straight to OpenAI and is not stored here. */
-export async function transcribeAudio(bytes: Uint8Array, type: string, fetcher: typeof fetch = fetch) {
+export async function transcribeAudio(bytes: Uint8Array, type: string, fetcher: typeof fetch = fetch, onCost?: (usd: string) => void) {
   const key = apiKey();
   const extension = audioExtension(type);
   if (!extension) throw new AppError("unsupported_media_type", 415, "That audio format is not supported");
@@ -114,7 +115,8 @@ export async function transcribeAudio(bytes: Uint8Array, type: string, fetcher: 
   form.set("prompt", `A conversation with an assistant called Sekani. Names that may come up: ${NAMES.join(", ")}.`);
   form.set("file", new Blob([bytes as BlobPart], { type: type.split(";")[0] }), `speech.${extension}`);
   const response = await send("/audio/transcriptions", "transcription", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form }, 60000, fetcher);
-  const json = await response.json() as { text?: string };
+  const json = await response.json() as { text?: string; usage?: { type?: string; seconds?: number } };
+  onCost?.(transcribeCostOf(json.usage?.seconds ?? bytes.length / SPEECH_BYTES_PER_SECOND));
   return { text: (json.text ?? "").trim() };
 }
 
@@ -143,7 +145,7 @@ export function wasRead(text: string, spoken: string) {
 }
 
 /** Reads text aloud, as WAV. The live voice is the only one OpenAI keeps, so this holds a short conversation with it. */
-export function speakText(text: string, open: SocketOpener = openSocket, timeoutMs = 45000) {
+export function speakText(text: string, open: SocketOpener = openSocket, timeoutMs = 45000, onCost?: (usd: string) => void) {
   const key = apiKey();
   const words = text.slice(0, MAX_SPEECH_CHARS);
   return new Promise<Uint8Array>((resolve, reject) => {
@@ -167,12 +169,14 @@ export function speakText(text: string, open: SocketOpener = openSocket, timeout
       socket.send(JSON.stringify({ type: "response.create" }));
     });
     socket.addEventListener("message", ({ data }) => {
-      const event = JSON.parse(String(data)) as { type: string; delta?: string; transcript?: string; response?: { status?: string } };
+      const event = JSON.parse(String(data)) as { type: string; delta?: string; transcript?: string; response?: { status?: string; usage?: RealtimeUsage } };
       if (event.type === "response.output_audio.delta") sound.push(Buffer.from(event.delta ?? "", "base64"));
       if (event.type === "response.output_audio_transcript.done") spoken += ` ${event.transcript ?? ""}`;
       // Its words are never repeated, because an error can echo the request.
       if (event.type === "error") fail("openai_failed", 502, "OpenAI speech returned an error");
       if (event.type !== "response.done") return;
+      // Charged whether or not the sound can be used.
+      if (event.response?.usage) onCost?.(liveCostOf(liveUsage(event.response.usage), READ_ALOUD_PRICES));
       if (event.response?.status !== "completed" || sound.length === 0) return fail("openai_failed", 502, "OpenAI speech did not finish");
       if (!wasRead(words, spoken)) return fail("openai_failed", 502, "OpenAI speech did not read the text as written");
       settle(() => resolve(new Uint8Array(wav(Buffer.concat(sound)))));
@@ -218,8 +222,18 @@ export async function startLiveCall(input: { sdp: string; instructions: string; 
 export type LiveUsage = { textIn: number; audioIn: number; cachedTextIn: number; cachedAudioIn: number; textOut: number; audioOut: number };
 /** USD per million tokens for LIVE_MODEL, from OpenAI's pricing page on 2026-12-30. */
 const LIVE_PRICES: Record<keyof LiveUsage, string> = { textIn: "4.00", audioIn: "32.00", cachedTextIn: "0.40", cachedAudioIn: "0.40", textOut: "24.00", audioOut: "64.00" };
-export const liveCostOf = (usage: LiveUsage) => (Object.keys(LIVE_PRICES) as (keyof LiveUsage)[])
-  .reduce((sum, kind) => sum.plus(new Decimal(LIVE_PRICES[kind]).times(usage[kind])), new Decimal(0)).dividedBy(1000000).toFixed(6);
+/** The same for READ_ALOUD_MODEL, on 2026-12-31. */
+const READ_ALOUD_PRICES: typeof LIVE_PRICES = { textIn: "0.60", audioIn: "10.00", cachedTextIn: "0.06", cachedAudioIn: "0.30", textOut: "2.40", audioOut: "20.00" };
+export const liveCostOf = (usage: LiveUsage, prices = LIVE_PRICES) => (Object.keys(prices) as (keyof LiveUsage)[])
+  .reduce((sum, kind) => sum.plus(new Decimal(prices[kind]).times(usage[kind])), new Decimal(0)).dividedBy(1000000).toFixed(6);
+
+/** OpenAI bills TRANSCRIBE_MODEL by the minute: USD 0.0045 on 2026-12-31. */
+const transcribeCostOf = (seconds: number) => new Decimal("0.0045").times(seconds).dividedBy(60).toFixed(8);
+/** When the reply does not say how long the recording was. Speech is rarely recorded at less than 16 kbit/s, so this errs high. */
+const SPEECH_BYTES_PER_SECOND = 2000;
+
+/** USD for one Claude web search, from Anthropic's pricing page on 2026-12-31. */
+const WEB_SEARCH_PRICE = "0.01";
 
 /**
  * USD per million tokens, from OpenAI's pricing page on 2026-11-03. Check it again when changing models. A model not listed
@@ -231,13 +245,13 @@ export const MODEL_PRICES: Record<string, { input: string; output: string }> = {
   "gpt-5.4-mini": { input: "0.75", output: "4.50" },
   "gpt-6-luna": { input: "0.10", output: "0.50" },
   "gpt-5.4-nano": { input: "0.20", output: "1.25" },
-  // From Anthropic's pricing, for the agents that run on Claude. Web searches are billed on top and not counted here.
+  // From Anthropic's pricing, for the agents that run on Claude. Web searches are added in costOf.
   "claude-opus-5-6": { input: "4.00", output: "20.00" },
   "claude-sonnet-5-6": { input: "2.00", output: "10.00" },
 };
 
-export function costOf(model: string, inputTokens: number, outputTokens: number): string | null {
+export function costOf(model: string, inputTokens: number, outputTokens: number, webSearches = 0): string | null {
   const price = MODEL_PRICES[model];
   if (!price) return null;
-  return new Decimal(price.input).times(inputTokens).plus(new Decimal(price.output).times(outputTokens)).dividedBy(1000000).toFixed(6);
+  return new Decimal(price.input).times(inputTokens).plus(new Decimal(price.output).times(outputTokens)).dividedBy(1000000).plus(new Decimal(WEB_SEARCH_PRICE).times(webSearches)).toFixed(6);
 }

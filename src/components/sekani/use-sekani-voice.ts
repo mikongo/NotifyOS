@@ -383,6 +383,7 @@ export function useSekaniVoice({ agentKey = "guide", page, spoken, speakTyped = 
             onState: (state) => { if (mine === epoch.current) setPhase(state); },
             onTurn: ({ key, role, text }) => putTurn(key, role, text),
             onTools: (key, calls) => putTurn(key, "sekani", null, calls),
+            onStopped: (reason) => { if (mine === epoch.current) { stop(); setError(reason); } },
             // Live sessions end after an hour, and networks drop. The conversation picks up where it was.
             onLost: () => {
               if (mine !== epoch.current) return;

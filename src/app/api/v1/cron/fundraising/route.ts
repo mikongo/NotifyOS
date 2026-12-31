@@ -9,7 +9,7 @@ import { pushAfterResponse } from "@/lib/server/push";
 export const maxDuration = 300;
 
 /** Called once a day by the scheduler in vercel.json, which sends CRON_SECRET. Without that secret it never runs. */
-export const GET = publicRoute({ bucket: "cron-fundraising", rateLimit: { limit: 10, windowSeconds: 900 } }, async ({ req }) => {
+export const GET = publicRoute({ bucket: "cron-fundraising", watch: "bad-key", rateLimit: { limit: 10, windowSeconds: 900 } }, async ({ req }) => {
   requireCronSecret(req);
   // Also catches anything an interrupted request left unsent.
   pushAfterResponse();

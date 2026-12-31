@@ -4,10 +4,11 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { decideApproval } from "../../packages/services/src/approvals";
 import { createOrganisation } from "../../packages/services/src/crm";
 import { createOpportunity } from "../../packages/services/src/sales";
-import { documentAccessFilter } from "../../packages/services/src/documents";
+import { documentAccessFilter, listDocuments, listMarketingDrafts, searchDocuments, uploadDocument } from "../../packages/services/src/documents";
 import { loadSessionUser } from "../../packages/services/src/identity";
 import { createCampaign, createContent } from "../../packages/services/src/marketing";
 import { marketingAgentWork } from "../../packages/services/src/marketing-agent-work";
+import { documentsOverview } from "../../packages/services/src/overviews";
 import { marketingMcpServer, MAX_AGENT_FILE_BYTES } from "../../packages/services/src/marketing-mcp";
 import { makeMarketingKey, marketingAgentsFromKey } from "../../packages/services/src/marketing-team";
 import { assertTestDatabase, makeUser, resetDatabase } from "../support/db";
@@ -84,6 +85,25 @@ describe("marketing MCP tools", () => {
     const big = await call("save_document", { agent: "creative-designer", campaignId: campaign.id, kind: "design", title: "Big", filename: "big.txt", text: "a".repeat(MAX_AGENT_FILE_BYTES + 1) });
     expect(big).toMatchObject({ isError: true });
     expect(big.text).toContain("at most 3 MB");
+  });
+
+  it("keeps the agents' files off the Documents page, and lists them under Marketing instead", async () => {
+    const { director, campaign, call } = await setup();
+    const { documentId } = (await call("save_document", { agent: "market-researcher", campaignId: campaign.id, kind: "research", title: "Audience", filename: "audience.md", text: "Walrus fans" })).data;
+    const own = await uploadDocument(prisma, director, { filename: "guide.txt", bytes: new TextEncoder().encode("Walrus guide"), title: "Guide" });
+    const ids = (rows: { id: string }[]) => rows.map((row) => row.id).sort();
+
+    expect(ids(await listDocuments(prisma, director))).toEqual([own.id]);
+    const overview = await documentsOverview(prisma, director);
+    expect(overview.total).toBe(1);
+    expect(ids(overview.recent)).toEqual([own.id]);
+    expect((await searchDocuments(prisma, director, { query: "walrus" })).results.map((r) => r.documentId)).toEqual([own.id]);
+    expect((await searchDocuments(prisma, director, { query: "audience" })).named).toEqual([]);
+
+    // Still there to open and to attach to a post, for those who may.
+    expect(ids(await listMarketingDrafts(prisma, director))).toEqual([documentId]);
+    expect(ids(await listDocuments(prisma, director, { withMarketingDrafts: true }))).toEqual([documentId, own.id].sort());
+    expect(await listMarketingDrafts(prisma, await actorFor("finance@example.test", ["FINANCE"]))).toEqual([]);
   });
 
   it("only touches its own drafts, on active campaigns", async () => {

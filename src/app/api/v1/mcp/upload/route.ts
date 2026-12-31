@@ -15,7 +15,7 @@ const query = z.object({
  * Lets the marketing agents send a file, such as a PNG design, as the request body. A model cannot reliably write a
  * picture out as base64 in a tool call. Takes the same key as the MCP server and does the same as save_document.
  */
-export const POST = publicRoute({ bucket: "mcp-upload", rateLimit: { limit: 30, windowSeconds: 60 }, status: 201 }, async ({ req }) => {
+export const POST = publicRoute({ bucket: "mcp-upload", watch: "bad-key", rateLimit: { limit: 30, windowSeconds: 60 }, status: 201 }, async ({ req }) => {
   const user = await marketingAgentsFromKey(db, req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1] ?? null);
   const details = query.parse(Object.fromEntries(req.nextUrl.searchParams));
   const tooLarge = new AppError("too_large", 413, "Files can be at most 4 MB");

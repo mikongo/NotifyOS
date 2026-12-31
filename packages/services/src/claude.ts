@@ -37,7 +37,7 @@ function toMessages(input: ResponseItem[]) {
   return messages;
 }
 
-function toResponse(content: Block[], stopReason: string | null, usage: { input_tokens: number; output_tokens: number }): ModelResponse {
+function toResponse(content: Block[], stopReason: string | null, usage: NonNullable<ModelResponse["usage"]>): ModelResponse {
   const calls = stopReason === "tool_use" ? content.filter((block) => block.type === "tool_use") : [];
   const text = content.filter((block) => block.type === "text").map((block) => block.text).join("");
   return {
@@ -76,7 +76,7 @@ export function claudeMessages(): ResponsesClient {
     if (offered.length) declared = offered;
 
     const messages = toMessages(request.input);
-    const usage = { input_tokens: 0, output_tokens: 0 };
+    const usage = { input_tokens: 0, output_tokens: 0, web_searches: 0 };
     let content: Block[] = [];
     // A long web search can pause part-way; it is resumed by sending back what there is.
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -94,6 +94,7 @@ export function claudeMessages(): ResponsesClient {
       }).catch((error: unknown) => { throw providerError(error); });
       usage.input_tokens += response.usage.input_tokens;
       usage.output_tokens += response.usage.output_tokens;
+      usage.web_searches += response.usage.server_tool_use?.web_search_requests ?? 0;
       content = [...content, ...response.content];
       if (response.stop_reason === "refusal") throw new AppError("claude_refused", 422, "Claude declined that request");
       if (response.stop_reason === "max_tokens") throw new AppError("claude_too_long", 502, "The reply was too long and was stopped. Ask for something shorter");

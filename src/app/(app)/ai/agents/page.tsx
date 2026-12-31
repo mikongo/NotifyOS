@@ -1,4 +1,5 @@
 import { agentUsage, listAgents } from "@services/agent-runner";
+import { agentControls } from "@services/ai-spend";
 import { toolLabel } from "@/components/agents/types";
 import { PageHeader } from "@/components/forms";
 import { Badge } from "@/components/ui/badge";
@@ -6,17 +7,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { db } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 import { AiNav } from "../ai-nav";
+import { AgentControls } from "./controls";
 import { EditAgent } from "./edit-agent";
 
 const LEVELS: Record<number, string> = { 1: "Level 1: read only", 2: "Level 2: internal changes", 3: "Level 3: financial, with approval" };
 
 export default async function AgentsPage() {
   const user = await requireUser("agents.manage");
-  const [agents, usage] = await Promise.all([listAgents(db, user), agentUsage(db)]);
+  const [agents, usage, controls] = await Promise.all([listAgents(db, user), agentUsage(db), agentControls(db)]);
   return (
     <section>
       <AiNav canManage />
       <PageHeader title="Agents and usage" description="Spend is this calendar month, in US dollars, as OpenAI charges it. An agent can never exceed the permissions of the person asking." />
+      <AgentControls controls={controls} />
       <div className="grid gap-4 md:grid-cols-2">
         {agents.map((agent) => {
           const spent = usage.find((row) => row.agentId === agent.id);

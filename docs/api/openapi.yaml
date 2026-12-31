@@ -2293,7 +2293,7 @@ paths:
         "422": { $ref: "#/components/responses/Invalid" }
   /documents:
     get:
-      summary: "Documents the caller may open"
+      summary: "Documents the caller may open, without the marketing agents' drafts"
       description: "Requires documents.read."
       responses:
         "200": { description: Success }
@@ -2416,6 +2416,52 @@ paths:
         "200": { description: Success }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /security/unblock:
+    post:
+      summary: "Let a blocked address try again. Audited"
+      description: "Requires users.manage."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ip], additionalProperties: false, properties: { ip: { type: string } } }
+      responses:
+        "204": { description: Unblocked }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Not blocked }
+  /decoy:
+    get:
+      summary: "Where addresses this app never had, such as /.env, are sent. Always 404, and counted as scanning"
+      security: []
+      responses:
+        "404": { description: Always }
+    post:
+      summary: "The same for POST"
+      security: []
+      responses:
+        "404": { description: Always }
+  /agents/controls:
+    get:
+      summary: "Whether every agent is paused, and today's AI spending against the daily limit"
+      description: "Requires agents.manage."
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      summary: "Pause or resume every agent, or change the daily AI spending limit. Audited"
+      description: "Requires agents.manage."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { paused: { type: boolean }, dailyCapUsd: { type: string, description: "USD, such as 1.00" } } }
+      responses:
+        "200": { description: Success }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
   /agents/{key}:
     patch:
       summary: "Change an agent's instructions, model, level, limits or status. Audited. Its tools are fixed in code"
@@ -2815,7 +2861,7 @@ paths:
           application/json:
             schema: { type: object, properties: { you: { type: string }, sekani: { type: string }, usage: { type: object }, ended: { type: boolean } } }
       responses:
-        "204": { description: Saved }
+        "200": { description: "Saved. stop says why the conversation must end now, or is null" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }

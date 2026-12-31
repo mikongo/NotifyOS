@@ -9,6 +9,13 @@ const nextConfig: NextConfig = {
     "/email/**": ["./assets/letterhead-logo.jpeg"],
     "/api/v1/**": ["./assets/letterhead-logo.jpeg", "./node_modules/@fontsource/gelasio/files/gelasio-latin-{400,700}-normal.woff"],
   },
+  /** Addresses this app never had. Only someone scanning for weak spots asks for them: see security-watch.ts. */
+  async rewrites() {
+    return [
+      { source: "/:probe(\\.env.*|wp-.*|phpmyadmin.*|.*\\.php)", destination: "/api/v1/decoy" },
+      { source: "/:folder(\\.git|\\.aws|\\.ssh|wp-admin|wp-content|wp-includes|phpmyadmin)/:rest*", destination: "/api/v1/decoy" },
+    ];
+  },
   async headers() {
     return [{
       source: "/:path*",

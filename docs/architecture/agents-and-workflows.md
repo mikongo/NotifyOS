@@ -6,7 +6,7 @@
 | Level | Meaning | How it runs |
 |---|---|---|
 | 1 | Read | At once |
-| 2 | Change internal records | At once, audited. By voice, after a press |
+| 2 | Change internal records | At once, audited. By voice, or once the conversation has read outside text, after a press |
 | 3 | Financial or external | Becomes an approval request. By voice, a press first and then approval |
 
 ### Why an agent cannot exceed the person asking
@@ -17,6 +17,28 @@
 5. The decider needs `approvals.decide` and the action's own permission, and can never be the person who asked.
 
 Text in records and documents can try to instruct a model. The rules above hold whatever it says, because they are in code and not in the prompt.
+
+6. Once a conversation has read text that could carry instructions (`OUTSIDE_TEXT` in `agent-tools.ts`: documents, emails, leads, build logs, web pages), any change waits for the person to press Confirm. Tools in `LEAVES_A_DRAFT` are exempt, because a person looks at what they leave. A new tool needs a press until it is named there. Past conversations the agent was reminded of count too.
+
+### Limits for all agents
+`ai-spend.ts` holds both, and an admin sets them on Agents and usage.
+
+- **Pause all.** Stops every agent at its next step: chat, voice, mailbox sorting, approved actions and the outside marketing team. Sekani's scheduled checks use no AI and carry on.
+- **Daily limit.** USD 1.00 for the company unless changed, midnight to midnight in Nairobi. It is checked before each request to a model and counts agent runs, reading aloud, transcription, search text and Claude web searches. A model with no known price counts at the dearest price we know. Requests already under way can go slightly over. A new online marketing session gets at most what is left of the day; one continued from earlier keeps the allowance it started with.
+- **Live voice is the weak spot:** its token counts come from the person's own browser, so a changed browser could under-report. OpenAI's own monthly limit is the backstop.
+- **Interrupted runs** are marked failed after 15 minutes, when run history or the Sekani page is next opened.
+
+### Attack watch
+`security-watch.ts` counts wrong passwords, scanning, wrong invitation links, wrong keys and cross-site requests by address and hour. It uses written rules, never a model, and keeps nothing the attacker typed. People with `audit.read` are told, and it shows on Audit Logs and in Sekani's checks.
+
+- Wrong passwords (20 in an hour), scanning (5) and wrong invitation links (10) block the address for an hour, or a day if it comes back. A block stops password sign-in and invitations. People already signed in are not affected.
+- An address the team signed in from with a password in the last 14 days is reported, never blocked, because phones and offices share addresses.
+- Webhooks and scheduled jobs are never blocked, so a payment message is never lost.
+- It cannot stop a flood of traffic. That is the job of the firewall in Vercel, in front of the app.
+
+An agent that asks for exactly the same thing a fourth time is stopped and has to answer.
+
+The audit log can only grow: database triggers refuse to change, delete or empty it.
 
 ### HR
 Agents hold no `hr.*` permission, and no tool touches `people.ts`. The **HR agent therefore answers only from approved policy documents**, and cannot see employees, pay or leave, even for a Super Admin. HR documents can never be approved for AI.
