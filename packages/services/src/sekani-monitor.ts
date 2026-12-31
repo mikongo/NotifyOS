@@ -1,4 +1,6 @@
 import { Prisma, type AddressAs, type PrismaClient, type SekaniMessageKind } from "@prisma/client";
+import { agentControls, closeInterruptedRuns } from "./ai-spend";
+import { securityOverview } from "./security-watch";
 import { approvalsVisibleTo } from "./approvals";
 import { audit, type Db } from "./audit";
 import { executiveDashboard } from "./dashboard";
@@ -129,7 +131,7 @@ const judge = (behind: boolean, watch: boolean): AreaStatus => (behind ? "behind
 async function readAreas(db: PrismaClient, user: AuthUser, team: PersonLoad[] | null, now: Date): Promise<Area[]> {
   const can = (permission: string) => hasPermission(user, permission);
   const today = new Date(`${nairobiIsoDay(now)}T00:00:00.000Z`);
-  const [board, lateDeals, lateContent, mine, approvals, oldApprovals, failedRuns, pausedTeams, deadJobs] = await Promise.all([
+  const [board, lateDeals, lateContent, mine, approvals, oldApprovals, failedRuns, pausedTeams, controls, security, deadJobs] = await Promise.all([
     executiveDashboard(db, user, { period: "month", now }),
     can("sales.read") ? db.opportunity.count({ where: { stage: { notIn: ["WON", "LOST"] }, expectedCloseDate: { lt: today } } }) : 0,
     can("marketing.read") ? db.contentItem.count({ where: { status: { in: ["IDEA", "DRAFT"] }, publishDate: { lt: today } } }) : 0,
@@ -137,7 +139,9 @@ async function readAreas(db: PrismaClient, user: AuthUser, team: PersonLoad[] | 
     can("approvals.decide") ? db.approvalRequest.count({ where: { status: "PENDING", requestedBy: { not: user.id }, ...approvalsVisibleTo(user) } }) : null,
     can("approvals.decide") ? db.approvalRequest.count({ where: { status: "PENDING", requestedBy: { not: user.id }, createdAt: { lt: new Date(now.getTime() - 2 * DAY) }, ...approvalsVisibleTo(user) } }) : 0,
     can("agents.manage") ? db.agentRun.count({ where: { status: "FAILED", parentRunId: null, startedAt: { gte: new Date(now.getTime() - DAY) } } }) : null,
-    can("agents.manage") ? db.companySetting.count({ where: { key: { startsWith: "agents.paused." }, value: "true" } }) : 0,
+    can("agents.manage") ? db.companySetting.count({ where: { key: { startsWith: "agents.paused.", not: "agents.paused.all" }, value: "true" } }) : 0,
+    can("agents.manage") ? agentControls(db) : null,
+    can("audit.read") ? securityOverview(db, now) : null,
     can("workflows.manage") ? db.workflowRun.count({ where: { status: "DEAD" } }) : null,
   ]);
   const areas: Area[] = [];
@@ -174,7 +178,11 @@ async function readAreas(db: PrismaClient, user: AuthUser, team: PersonLoad[] | 
     add("tasks", "Your tasks", "/tasks", judge(own.overdue.length >= 3 || own.oldestDays >= 7, mine.length > 0), list([own.overdue.length > 0 && `${own.overdue.length} overdue`, own.today.length > 0 && `${own.today.length} due today`]), "Nothing of yours is due");
   }
   if (approvals !== null) add("approvals", "Approvals", "/approvals", judge(oldApprovals > 0, approvals > 0), list([approvals > 0 && `${approvals} waiting for you`, oldApprovals > 0 && `${oldApprovals} for more than two days`]), "Nothing is waiting for your decision");
-  if (failedRuns !== null) add("agents", "Agents", "/ai/runs", judge(failedRuns >= 3, failedRuns > 0 || pausedTeams > 0), list([failedRuns > 0 && `${plural(failedRuns, "run")} failed in the last day`, pausedTeams > 0 && `${plural(pausedTeams, "team")} paused`]), "No agent run failed in the last day");
+  if (failedRuns !== null) add("agents", "Agents", "/ai/runs", judge(failedRuns >= 3 || !!controls?.reached, failedRuns > 0 || pausedTeams > 0 || !!controls?.paused), list([controls?.paused && "every agent is paused", controls?.reached && `today's limit of USD ${controls.dailyCapUsd} is reached`,
+      failedRuns > 0 && `${plural(failedRuns, "run")} failed in the last day`, pausedTeams > 0 && `${plural(pausedTeams, "team")} paused`]), "No agent run failed in the last day");
+  if (security) add("security", "Security", "/admin/audit", judge(security.blocks.length > 0, security.reportedToday > 0), list([
+    security.reportedToday > 0 && `${plural(security.reportedToday, "attack")} noticed in the last day`, security.blocks.length > 0 && `${plural(security.blocks.length, "address", "addresses")} blocked now`,
+  ]), "No attack noticed in the last day");
   if (deadJobs !== null) add("workflows", "Automation", "/admin/workflows", judge(deadJobs > 0, false), deadJobs > 0 ? `${plural(deadJobs, "job")} failed and need a retry` : "", "No failed background jobs");
   return areas;
 }
@@ -196,6 +204,7 @@ export function briefingText(opening: string, areas: Area[], team: PersonLoad[] 
 }
 
 export async function businessPulse(db: PrismaClient, user: AuthUser, now = new Date()) {
+  await closeInterruptedRuns(db, now);
   const team = hasPermission(user, "dashboard.read") ? await teamLoad(db, now) : null;
   const [profile, addressAs, ready, areas, settings, last] = await Promise.all([
     db.user.findUniqueOrThrow({ where: { id: user.id }, select: { name: true } }),

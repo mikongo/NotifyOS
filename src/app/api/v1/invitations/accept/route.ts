@@ -9,6 +9,6 @@ const body = z.object({
   name: z.string().trim().min(1).max(120).optional(),
 });
 
-export const POST = publicRoute({ bucket: "invite-accept", rateLimit: { limit: 20, windowSeconds: 900 }, body }, async ({ body }) => {
+export const POST = publicRoute({ bucket: "invite-accept", watch: "invite-guessing", rateLimit: { limit: 20, windowSeconds: 900 }, body }, async ({ body }) => {
   return acceptInvitation(db, body);
 });

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z, ZodError, type ZodTypeAny } from "zod";
 import { AccountingError } from "@services/accounting";
-import { AppError, forbidden, unauthenticated } from "@services/errors";
+import { AppError, forbidden, rateLimited, unauthenticated } from "@services/errors";
 import type { SessionUser } from "@services/identity";
 import type { Permission } from "@services/permissions";
 import { refreshConfig } from "@services/integration-config";
@@ -10,6 +10,7 @@ import { countingNotifications } from "@services/notifications";
 import { hitRateLimit } from "@services/rate-limit";
 import { hasPermission } from "@services/rbac";
 import { databaseUpdateNeeded } from "@services/readiness";
+import { ATTACKS, isBlocked, recordAttack, type AttackKind } from "@services/security-watch";
 import { db } from "./db";
 import { pushAfterResponse } from "./push";
 import { getCurrentUser } from "./session";
@@ -27,6 +28,8 @@ type Options<B extends ZodTypeAny | undefined, Q extends ZodTypeAny | undefined>
   query?: Q;
   status?: number;
   rateLimit?: Limit;
+  /** A public route: refusals here count towards this kind of attack. See security-watch.ts. */
+  watch?: AttackKind;
 };
 
 type Parsed<S> = S extends ZodTypeAny ? z.infer<S> : undefined;
@@ -44,15 +47,16 @@ export function clientIp(req: NextRequest) {
   return req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() || "unknown";
 }
 
+const CROSS_SITE = "Cross-site request refused";
 /** Rejects cross-site browser requests. JSON-only bodies also force a CORS preflight, which we never approve. */
 function assertSameOrigin(req: NextRequest) {
   if (req.method === "GET" || req.method === "HEAD") return;
   const origin = req.headers.get("origin");
   if (origin) {
     const allowed = process.env.AUTH_URL ? new URL(process.env.AUTH_URL).origin : req.nextUrl.origin;
-    if (origin !== allowed) throw forbidden("Cross-site request refused");
+    if (origin !== allowed) throw forbidden(CROSS_SITE);
   } else if (req.headers.get("sec-fetch-site") === "cross-site") {
-    throw forbidden("Cross-site request refused");
+    throw forbidden(CROSS_SITE);
   }
 }
 
@@ -72,6 +76,14 @@ async function parse<B extends ZodTypeAny | undefined, Q extends ZodTypeAny | un
 /** For a handler that needs a second permission, such as an action spanning two modules. */
 export function requirePermission(user: SessionUser, permission: Permission) {
   if (!hasPermission(user, permission)) throw forbidden();
+}
+
+/** Refusals that can mean an attack. A wrong password never comes this way: see identity.ts. */
+function attackIn(error: unknown, watch: AttackKind | undefined): AttackKind | null {
+  if (!(error instanceof AppError)) return null;
+  if (error.message === CROSS_SITE) return "cross-site";
+  if (watch === "bad-key") return [401, 403, 404].includes(error.status) ? watch : null;
+  return watch && error.status < 500 ? watch : null;
 }
 
 function errorResponse(error: unknown) {
@@ -100,11 +112,11 @@ function build<B extends ZodTypeAny | undefined, Q extends ZodTypeAny | undefine
   handler: (args: BaseArgs<B, Q> & A) => Promise<unknown>,
 ) {
   return async (req: NextRequest, context: RouteContext) => {
+    const ip = clientIp(req);
     try {
       assertSameOrigin(req);
       // Keys saved in Admin → Integrations, such as for payment webhooks that arrive without a session.
       await refreshConfig(db);
-      const ip = clientIp(req);
       const extra = await prepare(req, ip);
       const { body, query } = await parse(req, options);
       const params = await context.params;
@@ -117,6 +129,12 @@ function build<B extends ZodTypeAny | undefined, Q extends ZodTypeAny | undefine
       if (options.status === 204) return new NextResponse(null, { status: 204 });
       return NextResponse.json({ data: data ?? null }, { status: options.status ?? 200 });
     } catch (error) {
+      const attack = attackIn(error, options.watch);
+      if (attack) {
+        const told = { created: 0 };
+        pushAfterResponse(() => told.created > 0);
+        await countingNotifications(told, () => recordAttack(db, attack, ip));
+      }
       return errorResponse(error);
     }
   };
@@ -150,6 +168,8 @@ export function publicRoute<B extends ZodTypeAny | undefined = undefined, Q exte
   handler: (args: BaseArgs<B, Q>) => Promise<unknown>,
 ) {
   return build({ ...config, rateLimit: undefined }, async (_req, ip) => {
+    // Never where only reports are allowed: a payment provider has to get through.
+    if (config.watch && ATTACKS[config.watch].blocks && await isBlocked(db, ip)) throw rateLimited(3600);
     if (config.rateLimit !== "none") await limit(`public:${config.bucket}:${ip}`, config.rateLimit);
     return {};
   }, handler);

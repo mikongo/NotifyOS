@@ -1,3 +1,4 @@
+import { centsLeftToday } from "./ai-spend";
 import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import type { PrismaClient } from "@prisma/client";
@@ -25,7 +26,7 @@ const SETUP_KEY = "marketing-project.setup";
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 /** The most one conversation may spend, in US cents. Anthropic enforces it. */
-const SESSION_BUDGET_CENTS = "100";
+const SESSION_BUDGET_CENTS = 100;
 const FILE_TOOLS = ["read", "glob", "grep", "write", "edit"] as const;
 const WATCHED = ["agent.message", "agent.custom_tool_use", "session.error", "session.status_idle", "session.status_terminated"] as const;
 
@@ -101,7 +102,7 @@ async function startSession(db: PrismaClient, client: Anthropic, request: Projec
         ],
       },
       resources: [repository()],
-      budget: { type: "limit", max_list_cost: { amount: SESSION_BUDGET_CENTS, currency: "USD" } },
+      budget: { type: "limit", max_list_cost: { amount: String(Math.min(SESSION_BUDGET_CENTS, await centsLeftToday(db))), currency: "USD" } },
       metadata: { conversation: request.conversationId, agent: request.agentKey },
       initial_events: [{ type: "user.message", content: [{ type: "text", text }] }],
     });

@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import type { DocumentVisibility, Prisma, PrismaClient } from "@prisma/client";
 import { audit } from "./audit";
 import { chunkPages, extractText, validateUpload } from "./document-parsing";
-import { cosineSimilarity, embeddingsConfigured, openAiEmbedder, type Embedder } from "./embeddings";
+import { meteredEmbedder } from "./ai-spend";
+import { cosineSimilarity, embeddingsConfigured, type Embedder } from "./embeddings";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { deleteFile, getFile, newStorageKey, putFile, storageConfigured } from "./file-storage";
 import { databaseReady, requireDatabase } from "./readiness";
@@ -152,7 +153,7 @@ async function embedVersion(db: PrismaClient, versionId: string, embedder?: Embe
     return;
   }
   try {
-    const vectors = await (embedder ?? openAiEmbedder())(chunks.map((chunk) => chunk.text));
+    const vectors = await (embedder ?? meteredEmbedder(db))(chunks.map((chunk) => chunk.text));
     await db.$transaction(chunks.map((chunk, index) => db.documentChunk.update({ where: { id: chunk.id }, data: { embedding: vectors[index] } })));
     await db.documentVersion.update({ where: { id: versionId }, data: { embedStatus: "DONE", embedError: null } });
   } catch (error) {
@@ -328,7 +329,7 @@ export async function searchDocuments(db: PrismaClient, user: AuthUser, input: {
   let notice: string | null = useVectors ? null : "Keyword search only: vector search needs OPENAI_API_KEY.";
   if (useVectors) {
     try {
-      const [queryVector] = await (embedder ?? openAiEmbedder())([input.query]);
+      const [queryVector] = await (embedder ?? meteredEmbedder(db))([input.query]);
       const candidates = await db.$queryRaw<{ id: string; versionId: string; ordinal: number; page: number | null; text: string; embedding: number[] }[]>`
         SELECT "id", "versionId", "ordinal", "page", "text", "embedding" FROM "DocumentChunk"
         WHERE "versionId" = ANY(${versionIds}::uuid[]) AND cardinality("embedding") > 0 LIMIT ${MAX_VECTOR_CHUNKS}`;

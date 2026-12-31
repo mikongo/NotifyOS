@@ -1,8 +1,10 @@
 import type { PrismaClient } from "@prisma/client";
 import { AGENT_DEFINITIONS, type Team } from "./agent-registry";
+import { agentsPaused, ALL_PAUSED } from "./ai-spend";
 import { audit } from "./audit";
 import { claudeConfigured, isClaudeModel } from "./claude";
 import { CONTENT_PUBLISH } from "./content-approval";
+import { conflict } from "./errors";
 import { listFunding, nairobiDay } from "./fundraising";
 import { FUNDING_SUBMIT } from "./fundraising-approval";
 import type { AuthUser } from "./rbac";
@@ -12,11 +14,13 @@ import { databaseReady } from "./readiness";
 
 const pauseKey = (team: Team) => `agents.paused.${team}`;
 
+/** Paused on its own page, or because every agent is. */
 export async function teamPaused(db: PrismaClient, team: Team) {
-  return (await db.companySetting.findUnique({ where: { key: pauseKey(team) } }))?.value === "true";
+  return await agentsPaused(db) || (await db.companySetting.findUnique({ where: { key: pauseKey(team) } }))?.value === "true";
 }
 
 export async function setTeamPaused(db: PrismaClient, actor: AuthUser, team: Team, paused: boolean) {
+  if (!paused && await agentsPaused(db)) throw conflict(ALL_PAUSED);
   await db.$transaction(async (tx) => {
     const value = String(paused);
     await tx.companySetting.upsert({ where: { key: pauseKey(team) }, update: { value }, create: { key: pauseKey(team), value } });

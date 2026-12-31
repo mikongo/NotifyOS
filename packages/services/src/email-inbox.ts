@@ -3,6 +3,7 @@ import type { EmailPriority, EmailTopic, Prisma, PrismaClient } from "@prisma/cl
 import { simpleParser } from "mailparser";
 import { z } from "zod";
 import { ensureAgent, overBudget } from "./agent-registry";
+import { reasonToStop } from "./ai-spend";
 import { audit } from "./audit";
 import { claudeConfigured, claudeMessages, isClaudeModel } from "./claude";
 import { createLead } from "./crm";
@@ -188,7 +189,7 @@ async function sortNew(db: PrismaClient, { client, now = new Date() }: InboxDeps
   let sorted = 0;
   let toAnswer = 0;
   for (const email of waiting) {
-    if (Date.now() > stop || await overBudget(db, agent)) break;
+    if (Date.now() > stop || await overBudget(db, agent) || await reasonToStop(db)) break;
     await db.inboxEmail.update({ where: { id: email.id }, data: { sortAttempts: { increment: 1 } } });
     const run = await db.agentRun.create({ data: { agentId: agent.id, userId, conversationId: crypto.randomUUID(), source: "WORKFLOW", input: `Sort email ${email.id}`, model: agent.model } });
     try {
